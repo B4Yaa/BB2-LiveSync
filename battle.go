@@ -151,8 +151,32 @@ func decodeBattle(r []byte) *BattleState {
 		return nil
 	}
 
+	w := int(r[0x021dd8e8-dsBase])
+	wt := int(r[0x021dd8ec-dsBase])
+	wNames := map[int]string{1: "Sun", 2: "Rain", 3: "Snow", 4: "Sand"}
+	wName := wNames[w]
+	if wName == "" {
+		w = 0
+		wt = 0
+	} else if wt == 255 {
+		wt = 0
+	}
+	trAct := r[0x021dda34-dsBase] != 0
+	trTurns := int(r[0x021dd934-dsBase])
+	if !trAct {
+		trTurns = 0
+	} else if trTurns == 0 {
+		trTurns = 1
+	}
+
 	return &BattleState{
-		Active:        true,
+		Active: true,
+		Field: BattleField{
+			Weather:      w,
+			WeatherName:  wName,
+			WeatherTurns: wt,
+			TrickRoom:    trTurns,
+		},
 		Player:        &pParty[0],
 		Opponent:      &oParty[0],
 		PlayerParty:   pParty,
