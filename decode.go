@@ -89,6 +89,7 @@ type Mon struct {
 	IVs         [6]int `json:"ivs"`
 	EVs         [6]int `json:"evs"`
 	Moves       []int  `json:"moves"`
+	PP          [4]int `json:"pp,omitempty"`
 }
 
 func pokemon(s []byte, box, slot int) (Mon, bool) {
@@ -136,6 +137,7 @@ func pokemon(s []byte, box, slot int) (Mon, bool) {
 			m.Moves = append(m.Moves, int(v))
 		}
 	}
+	m.PP = [4]int{int(plain[20] & 255), int(plain[20] >> 8), int(plain[21] & 255), int(plain[21] >> 8)}
 	if box == 0 && len(s) >= 220 {
 		seed = pid
 		var battle [42]uint16
@@ -193,8 +195,9 @@ type Data struct {
 	BoxesRead       int         `json:"boxesRead"`
 	BoxesUnlocked   int         `json:"boxesUnlocked,omitempty"`
 	Money           uint32      `json:"money"`
-	PlaySeconds     int         `json:"playSeconds"`
-	PlayValid       bool        `json:"playValid"`
+	PlaySeconds     int          `json:"playSeconds"`
+	PlayValid       bool         `json:"playValid"`
+	Battle          *BattleState `json:"battle,omitempty"`
 }
 
 func decode(r []byte) (*Data, error) {
@@ -351,5 +354,6 @@ func decode(r []byte) (*Data, error) {
 		d.Species = append(d.Species, id)
 	}
 	sort.Ints(d.Species)
+	d.Battle = decodeBattle(r)
 	return d, nil
 }
