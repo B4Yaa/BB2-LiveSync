@@ -1,0 +1,355 @@
+package main
+
+import (
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+)
+
+const size = 0x400000
+const dsBase = 0x02000000
+
+var sigs = []struct {
+	offset int
+	hex    string
+}{{0x1924c, "004b18471d3d2002"}, {0x3b9bc, "004b18478d3f2002"}, {0x17394, "6b21890040587047"}}
+
+func u16(b []byte, o int) int    { return int(binary.LittleEndian.Uint16(b[o:])) }
+func u32(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
+func signature(b []byte) bool {
+	if len(b) != size {
+		return false
+	}
+	for _, s := range sigs {
+		if hex.EncodeToString(b[s.offset:s.offset+len(s.hex)/2]) != s.hex {
+			return false
+		}
+	}
+	return true
+}
+
+// Shared native layout verified in FR RAM and EN 1.0.10 ARM9 autoload.
+var layoutSigs = []struct {
+	offset int
+	hex    string
+}{
+	{0x2036a0, "88bb2002b881200208ba2002c8b7200248b72002248e200246b62002f7b5564c"},
+	{0x203f14, "064a5368181e07d093681269044813435a4253415b4218407047c046fc8d2002b8812002"},
+	{0x2046c0, "b0812002cad0ffff248f200271762002ced0ffffd0d0fffff65f200288bb200214bc200276762002b88120027b76200208ba2002"},
+}
+
+func layoutSignature(r []byte) bool {
+	if !signature(r) {
+		return false
+	}
+	for _, s := range layoutSigs {
+		if hex.EncodeToString(r[s.offset:s.offset+len(s.hex)/2]) != s.hex {
+			return false
+		}
+	}
+	return true
+}
+
+var orders = func() [][4]int {
+	var out [][4]int
+	for a := 0; a < 4; a++ {
+		for b := 0; b < 4; b++ {
+			for c := 0; c < 4; c++ {
+				for d := 0; d < 4; d++ {
+					if a != b && a != c && a != d && b != c && b != d && c != d {
+						out = append(out, [4]int{a, b, c, d})
+					}
+				}
+			}
+		}
+	}
+	return out
+}()
+
+type Mon struct {
+	BattleValid bool   `json:"battleValid,omitempty"`
+	Raw         string `json:"raw"`
+	HP          int    `json:"hp,omitempty"`
+	MaxHP       int    `json:"maxHp,omitempty"`
+	ID          int    `json:"id"`
+	Form        int    `json:"form"`
+	Shiny       bool   `json:"shiny"`
+	Held        int    `json:"heldItem"`
+	Box         int    `json:"box"`
+	Slot        int    `json:"slot"`
+	Level       int    `json:"level,omitempty"`
+	Egg         bool   `json:"egg,omitempty"`
+	PID         string `json:"pid"`
+	Exp         uint32 `json:"exp"`
+	Nature      int    `json:"nature"`
+	Ability     int    `json:"ability"`
+	IVs         [6]int `json:"ivs"`
+	EVs         [6]int `json:"evs"`
+	Moves       []int  `json:"moves"`
+}
+
+func pokemon(s []byte, box, slot int) (Mon, bool) {
+	pid := u32(s, 0)
+	cs := u16(s, 6)
+	if (pid == 0 && cs == 0) || u16(s, 4) != 0 {
+		return Mon{}, false
+	}
+	seed := uint32(cs)
+	var raw [64]uint16
+	var sum uint16
+	for i := range raw {
+		seed = seed*0x41c64e6d + 0x6073
+		raw[i] = uint16(u16(s, 8+i*2)) ^ uint16(seed>>16)
+		sum += raw[i]
+	}
+	if sum != uint16(cs) {
+		return Mon{}, false
+	}
+	var plain [64]uint16
+	for i, v := range orders[(pid>>13&31)%24] {
+		copy(plain[v*16:v*16+16], raw[i*16:i*16+16])
+	}
+	id := int(plain[0])
+	if id <= 0 || id >= 1232 {
+		return Mon{}, false
+	}
+	m := Mon{Raw: hex.EncodeToString(s), Egg: plain[25]&0x4000 != 0, PID: strconv.FormatUint(uint64(pid), 16), ID: id, Form: int(plain[28]&255) >> 3, Shiny: plain[2]^plain[3]^uint16(pid>>16)^uint16(pid) < 8, Held: int(plain[1]), Box: box, Slot: slot}
+	m.Exp = uint32(plain[4]) | uint32(plain[5])<<16
+	m.Nature = int(plain[28] >> 8)
+	m.Ability = int(plain[6] >> 8)
+	if plain[30] == 0x3242 && plain[31]&255 == 0x41 {
+		m.Ability |= int(plain[31]>>8) << 8
+	}
+	iv := uint32(plain[24]) | uint32(plain[25])<<16
+	for i, shift := range []uint{0, 5, 10, 20, 25, 15} {
+		m.IVs[i] = int(iv >> shift & 31)
+	}
+	for i, o := range []int{0x10, 0x11, 0x12, 0x14, 0x15, 0x13} {
+		m.EVs[i] = int(plain[o/2] >> uint(8*(o%2)) & 255)
+	}
+	m.Moves = []int{}
+	for _, v := range plain[16:20] {
+		if v != 0 {
+			m.Moves = append(m.Moves, int(v))
+		}
+	}
+	if box == 0 && len(s) >= 220 {
+		seed = pid
+		var battle [42]uint16
+		for i := range battle {
+			seed = seed*0x41c64e6d + 0x6073
+			battle[i] = uint16(u16(s, 136+2*i)) ^ uint16(seed>>16)
+		}
+		m.Level = int(battle[2] & 255)
+		m.HP = int(battle[3])
+		m.MaxHP = int(battle[4])
+		m.BattleValid = m.Level >= 1 && m.Level <= 100 && m.MaxHP > 0 && m.MaxHP <= 2048 && m.HP <= m.MaxHP
+		for _, stat := range battle[5:10] {
+			if stat == 0 || stat > 2048 {
+				m.BattleValid = false
+			}
+		}
+	}
+
+	return m, true
+}
+
+type Data struct {
+	VanillaDex      []string    `json:"vanillaDex"`
+	JohtoLeague     bool        `json:"johtoLeague"`
+	PartyComplete   bool        `json:"partyComplete"`
+	InvalidBoxSlots int         `json:"invalidBoxSlots"`
+	Layout          string      `json:"layout"`
+	ContextKey      string      `json:"-"`
+	SeenDex         []string    `json:"seenDex"`
+	TMIds           []int       `json:"tmBagIds"`
+	ItemIds         []int       `json:"itemBagIds"`
+	ExtraTMIds      []int       `json:"extraTmIds"`
+	ExtraTM         string      `json:"extraTm"`
+	Eggs            []Mon       `json:"eggs"`
+	PartyCount      int         `json:"partyCount"`
+	UnovaMask       int         `json:"unovaBadgeMask"`
+	JohtoMask       int         `json:"johtoBadgeMask"`
+	FirstLeague     bool        `json:"firstLeague"`
+	MoneyValid      bool        `json:"moneyValid"`
+	Identity        string      `json:"identity"`
+	Gender          int         `json:"gender"`
+	Standard        string      `json:"standard"`
+	Flags           string      `json:"flags"`
+	Regional        string      `json:"regional"`
+	RegionalWork    string      `json:"regionalWork"`
+	ExtendedWork    string      `json:"extendedWork"`
+	HighWork        string      `json:"highWork,omitempty"`
+	Dex             string      `json:"dex"`
+	Misc            string      `json:"misc"`
+	Position        string      `json:"position"`
+	Bag             map[int]int `json:"bag"`
+	Species         []int       `json:"species"`
+	Party           []Mon       `json:"party"`
+	Boxes           []Mon       `json:"boxes"`
+	BoxesRead       int         `json:"boxesRead"`
+	BoxesUnlocked   int         `json:"boxesUnlocked,omitempty"`
+	Money           uint32      `json:"money"`
+	PlaySeconds     int         `json:"playSeconds"`
+	PlayValid       bool        `json:"playValid"`
+}
+
+func decode(r []byte) (*Data, error) {
+	if !layoutSignature(r) {
+		return nil, errors.New("Disposition RAM BB2 non reconnue (profil 1.0.10)")
+	}
+	valid := func(a, n int) bool { return a >= dsBase && a <= dsBase+size-n }
+	read := func(a, n int) []byte { return r[a-dsBase : a-dsBase+n] }
+	ptr := func(a, n int) int {
+		if !valid(a, 4) {
+			return 0
+		}
+		p := int(u32(read(a, 4), 0))
+		if p%4 != 0 || !valid(p, n) {
+			return 0
+		}
+		return p
+	}
+	root := ptr(0x21410f4, 0x20)
+	save := ptr(root+0x1c, 0x1b0)
+	bag := ptr(save+0x190, 0x9ec)
+	party := ptr(save+0x194, 0x534)
+	player := ptr(save+0x198, 0xb0)
+	ev := ptr(save+0x1ac, 0x4de)
+	base := bag - 0x18400
+	if !valid(base, 0x215ac) || party != base+0x18e00 || player != base+0x19400 || ev != base+0x1ff00 {
+		return nil, errors.New("Structure de sauvegarde inconnue ou partie non chargee")
+	}
+	ps := read(player, 0xb0)
+	count := int(read(party+4, 1)[0])
+	name := hex.EncodeToString(ps[4:20])
+	gender := int(ps[0x21])
+	if count < 1 || count > 6 || name == "00000000000000000000000000000000" || name == "ffffffffffffffffffffffffffffffff" || gender > 1 {
+		return nil, errors.New("Dresseur non initialise")
+	}
+	hx := func(a, n int) string { return hex.EncodeToString(read(a, n)) }
+	d := &Data{Layout: "bb2-1010-layout-v1", ContextKey: fmt.Sprintf("%x:%x:%x", root, save, base), SeenDex: []string{}, TMIds: []int{}, ItemIds: []int{}, ExtraTMIds: []int{}, Eggs: []Mon{}, PartyCount: count, Identity: hex.EncodeToString(ps[4:24]), Gender: gender, Standard: hx(ev, 0x4de), Flags: hx(0x220bca0, 0x80), Regional: hx(0x220ba08, 0x180), RegionalWork: hx(0x220b7c8, 0x240), ExtendedWork: hx(0x220bd20, 0x100), Dex: hx(0x2208f24, 0x9a), Misc: hx(base+0x21100, 0xf0), Position: hx(base+0x19500, 0xa8), Bag: map[int]int{}, Species: []int{}, Party: []Mon{}, Boxes: []Mon{}, BoxesRead: 24, Money: u32(read(base+0x21100, 4), 0), PlaySeconds: u16(ps, 0x24)*3600 + int(ps[0x26])*60 + int(ps[0x27]), PlayValid: ps[0x26] < 60 && ps[0x27] < 60}
+	// Vanilla Gen V live Pokédex: magic 0xBEEFCAFE, 5 bitmaps with 0x54 stride.
+	// Standard species use id-1. Confirmed by A/B/C snapshots: Corboss appears
+	// here before save while the extended serialized mirror still lacks it.
+	d.VanillaDex = []string{}
+	if u32(read(base+0x21400, 4), 0) == 0xbeefcafe {
+		for i := 0; i < 5; i++ {
+			d.VanillaDex = append(d.VanillaDex, hx(base+0x21408+i*0x54, 82))
+		}
+	}
+	d.MoneyValid = d.Money <= 9999999
+	d.UnovaMask = int(read(base+0x21104, 1)[0])
+	for i := 0; i < 8; i++ {
+		j := 0x3f62 + i - 0x3400
+		if read(0x220ba08+j/8, 1)[0]&(1<<uint(j%8)) != 0 {
+			d.JohtoMask |= 1 << i
+		}
+	}
+	j := 0x352b - 0x3400
+	d.JohtoLeague = read(0x220ba08+j/8, 1)[0]&(1<<uint(j%8)) != 0
+	d.FirstLeague = read(ev+0x35e+2400/8, 1)[0]&(1<<uint(2400%8)) != 0
+	for i := 1; i <= 4; i++ {
+		d.SeenDex = append(d.SeenDex, hx(0x2208f24+i*0x9a, 0x9a))
+	}
+	d.ExtraTM = hx(0x22081b8, 0x40)
+	for i := 0; i < 24; i++ {
+		if read(0x22081b8+i/8, 1)[0]&(1<<uint(i%8)) != 0 {
+			d.ExtraTMIds = append(d.ExtraTMIds, 1024+i)
+		}
+	}
+	// Native variable accessor: 0x5080..0x50BF -> 0x0220B748 + 2*(id-0x5080).
+	if hx(0x2203ddc, 14) == "0a4bcb183f2b02d809485b00f6e7" && hx(0x2203e08, 8) == "80afffff48b72002" {
+		d.HighWork = hx(0x220b748, 0x80)
+	}
+	b := read(bag, 0x9ec)
+	items, tms := map[int]bool{}, map[int]bool{}
+	for i := 0; i < len(b); i += 4 {
+		id, n := u16(b, i), u16(b, i+2)
+		if id > 0 && id < 1536 && n > 0 && n <= 999 {
+			d.Bag[id] += n
+			if i < 0x624 {
+				items[id] = true
+			} else if i < 0x7d8 {
+				tms[id] = true
+			}
+			if d.Bag[id] > 9999 {
+				return nil, fmt.Errorf("Inventaire incoherent")
+			}
+		}
+	}
+	for id := range items {
+		d.ItemIds = append(d.ItemIds, id)
+	}
+	sort.Ints(d.ItemIds)
+	for id := range tms {
+		d.TMIds = append(d.TMIds, id)
+	}
+	sort.Ints(d.TMIds)
+	species := map[int]bool{}
+	for i := 0; i < count; i++ {
+		if m, ok := pokemon(read(party+8+i*220, 220), 0, i+1); ok {
+			if m.Egg {
+				d.Eggs = append(d.Eggs, m)
+			} else {
+				d.Party = append(d.Party, m)
+				species[m.ID] = true
+			}
+		}
+	}
+	d.PartyComplete = len(d.Party)+len(d.Eggs) == count
+	for _, m := range d.Party {
+		if !m.BattleValid {
+			d.PartyComplete = false
+		}
+	}
+	// The live backup block directory precedes the storage buffer. Entries
+	// 73..88 describe the extra 16 PC blocks (size 0xff0, stride 0x1000).
+	// Verify the entire directory before trusting the extended region.
+	if valid(base-0xf8, 16*12) && valid(base+0x25f00, 15*0x1000+0xff0) {
+		table := read(base-0xf8, 16*12)
+		ok := true
+		for i := 0; i < 16; i++ {
+			if u32(table, i*12) != uint32(73+i) || u32(table, i*12+4) != 0xff0 || u32(table, i*12+8) != uint32(0x25f00+i*0x1000) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			d.BoxesRead = 40
+		}
+	}
+	// PC metadata stores the unlocked count, not the current box index.
+	unlocked := int(read(base+0x3dd, 1)[0])
+	if unlocked >= 8 && unlocked <= 40 && unlocked%8 == 0 {
+		d.BoxesUnlocked = unlocked
+	}
+	for box := 0; box < d.BoxesRead; box++ {
+		offset := 0x400 + box*0x1000
+		if box >= 24 {
+			offset = 0x25f00 + (box-24)*0x1000
+		}
+		b := read(base+offset, 4080)
+		for j := 0; j < 30; j++ {
+			rec := b[j*136 : (j+1)*136]
+			if m, ok := pokemon(rec, box+1, j+1); ok {
+				if m.Egg {
+					d.Eggs = append(d.Eggs, m)
+				} else {
+					d.Boxes = append(d.Boxes, m)
+					species[m.ID] = true
+				}
+			} else if u32(rec, 0) != 0 || u16(rec, 6) != 0 {
+				d.InvalidBoxSlots++
+			}
+		}
+	}
+	for id := range species {
+		d.Species = append(d.Species, id)
+	}
+	sort.Ints(d.Species)
+	return d, nil
+}
