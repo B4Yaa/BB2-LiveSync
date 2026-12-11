@@ -341,7 +341,7 @@ func main() {
 		}
 	}
 	logger := log.New(out, "", log.LstdFlags)
-	logger.Print("BB2 Live Sync Phase 6B - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
+	logger.Print("BB2 Live Sync Phase 6C - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
 	l, e := net.Listen("tcp4", host)
 	if e != nil {
 		logger.Print("Port 8765 indisponible : fermer le serveur precedent. ", e)
@@ -353,6 +353,8 @@ func main() {
 	s.Set(Snapshot{Status: "waiting", Message: "Recherche de l'emulateur"})
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+	stopTray := startTray(cancel, logger)
+	defer stopTray()
 	if *replay != "" {
 		b, e := os.ReadFile(*replay)
 		if e != nil {
