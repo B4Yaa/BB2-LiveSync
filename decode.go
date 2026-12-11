@@ -81,6 +81,7 @@ type Mon struct {
 	Box         int    `json:"box"`
 	Slot        int    `json:"slot"`
 	Level       int    `json:"level,omitempty"`
+	Status      string `json:"status,omitempty"`
 	Egg         bool   `json:"egg,omitempty"`
 	PID         string `json:"pid"`
 	Exp         uint32 `json:"exp"`
@@ -146,6 +147,21 @@ func pokemon(s []byte, box, slot int) (Mon, bool) {
 			battle[i] = uint16(u16(s, 136+2*i)) ^ uint16(seed>>16)
 		}
 		m.Level = int(battle[2] & 255)
+		st := battle[0] & 255
+		switch {
+		case st&0x07 != 0:
+			m.Status = "slp"
+		case st&0x80 != 0:
+			m.Status = "tox"
+		case st&0x40 != 0:
+			m.Status = "par"
+		case st&0x20 != 0:
+			m.Status = "frz"
+		case st&0x10 != 0:
+			m.Status = "brn"
+		case st&0x08 != 0:
+			m.Status = "psn"
+		}
 		m.HP = int(battle[3])
 		m.MaxHP = int(battle[4])
 		m.BattleValid = m.Level >= 1 && m.Level <= 100 && m.MaxHP > 0 && m.MaxHP <= 2048 && m.HP <= m.MaxHP

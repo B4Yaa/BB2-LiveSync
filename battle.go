@@ -13,6 +13,7 @@ type BattleMon struct {
 	Level   int          `json:"level"`
 	HP      int          `json:"hp"`
 	MaxHP   int          `json:"maxHp"`
+	Status  string       `json:"status,omitempty"`
 	Ability int          `json:"ability"`
 	Stats   [5]int       `json:"stats"`  // Atk, Def, SpA, SpD, Spe
 	Stages  [7]int       `json:"stages"` // Atk, Def, SpA, SpD, Spe, Acc, Eva (-6..+6)
@@ -95,11 +96,31 @@ func decodeBattleMon(r []byte, addr int) (BattleMon, bool) {
 			})
 		}
 	}
+	// Gen 5 BattleMon major status condition slots (4-byte entries starting at +0x24):
+	// 0=par, 1=slp, 2=frz, 3=brn, 4=psn (bit 7 = toxic)
+	status := ""
+	switch {
+	case u32(r, o+0x24) != 0:
+		status = "par"
+	case u32(r, o+0x28) != 0:
+		status = "slp"
+	case u32(r, o+0x2c) != 0:
+		status = "frz"
+	case u32(r, o+0x30) != 0:
+		status = "brn"
+	case u32(r, o+0x34) != 0:
+		if r[o+0x34]&0x80 != 0 {
+			status = "tox"
+		} else {
+			status = "psn"
+		}
+	}
 	return BattleMon{
 		Species: sp,
 		Level:   lvl,
 		HP:      hp,
 		MaxHP:   maxHP,
+		Status:  status,
 		Ability: ability,
 		Stats:   stats,
 		Stages:  stages,
