@@ -95,7 +95,11 @@ func resetReason(a, b *Data) string {
 			return "Registre Pokédex standard revenu en arriere"
 		}
 	}
-	if lostBits(a.ExtraTM, b.ExtraTM, 0, 24) {
+	tmCount := 24
+	if a.Layout == layout110 {
+		tmCount = 99
+	}
+	if lostBits(a.ExtraTM, b.ExtraTM, 0, tmCount) {
 		return "CT revenues en arriere"
 	}
 	for i := range a.SeenDex {
@@ -341,7 +345,7 @@ func main() {
 		}
 	}
 	logger := log.New(out, "", log.LstdFlags)
-	logger.Print("BB2 Live Sync Phase 6C - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
+	logger.Print("BB2 Live Sync v1.1.0 / v1.0.10 - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
 	l, e := net.Listen("tcp4", host)
 	if e != nil {
 		logger.Print("Port 8765 indisponible : fermer le serveur precedent. ", e)
