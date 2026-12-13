@@ -53,6 +53,36 @@ func layoutSignature(r []byte) bool {
 	return true
 }
 
+// Distinct, fail-closed native profile for v1.1.0, confirmed against two real FR captures.
+// ARM9 trampoline targets move by 0x590; runtime extension data moves by 0x714.
+const layout1010 = "bb2-1010-layout-v1"
+const layout110 = "bb2-110-layout-v1"
+
+var sigs110 = []struct {
+	offset int
+	hex    string
+}{
+	{0x1924c, "004b1847ad422002"}, {0x3b9bc, "004b18471d452002"}, {0x17394, "6b21890040587047"},
+	{0x203c30, "9cc22002cc8820021cc12002dcbe20025cbe2002389520025abd2002f7b5564c"},
+	{0x2044a4, "064a5368181e07d093681269044813435a4253415b4218407047c04610952002cc882002"},
+	{0x204c50, "c4882002cad0ffff38962002817d2002ced0ffffd0d0ffff0a6720029cc2200228c32002867d2002cc8820028b7d20021cc12002"},
+}
+
+func nativeLayout(r []byte) string {
+	if layoutSignature(r) {
+		return layout1010
+	}
+	if len(r) != size {
+		return ""
+	}
+	for _, s := range sigs110 {
+		if hex.EncodeToString(r[s.offset:s.offset+len(s.hex)/2]) != s.hex {
+			return ""
+		}
+	}
+	return layout110
+}
+
 var orders = func() [][4]int {
 	var out [][4]int
 	for a := 0; a < 4; a++ {
@@ -160,49 +190,56 @@ func pokemon(s []byte, box, slot int) (Mon, bool) {
 }
 
 type Data struct {
-	VanillaDex      []string    `json:"vanillaDex"`
-	JohtoLeague     bool        `json:"johtoLeague"`
-	PartyComplete   bool        `json:"partyComplete"`
-	InvalidBoxSlots int         `json:"invalidBoxSlots"`
-	Layout          string      `json:"layout"`
-	ContextKey      string      `json:"-"`
-	SeenDex         []string    `json:"seenDex"`
-	TMIds           []int       `json:"tmBagIds"`
-	ItemIds         []int       `json:"itemBagIds"`
-	ExtraTMIds      []int       `json:"extraTmIds"`
-	ExtraTM         string      `json:"extraTm"`
-	Eggs            []Mon       `json:"eggs"`
-	PartyCount      int         `json:"partyCount"`
-	UnovaMask       int         `json:"unovaBadgeMask"`
-	JohtoMask       int         `json:"johtoBadgeMask"`
-	FirstLeague     bool        `json:"firstLeague"`
-	MoneyValid      bool        `json:"moneyValid"`
-	Identity        string      `json:"identity"`
-	Gender          int         `json:"gender"`
-	Standard        string      `json:"standard"`
-	Flags           string      `json:"flags"`
-	Regional        string      `json:"regional"`
-	RegionalWork    string      `json:"regionalWork"`
-	ExtendedWork    string      `json:"extendedWork"`
-	HighWork        string      `json:"highWork,omitempty"`
-	Dex             string      `json:"dex"`
-	Misc            string      `json:"misc"`
-	Position        string      `json:"position"`
-	Bag             map[int]int `json:"bag"`
-	Species         []int       `json:"species"`
-	Party           []Mon       `json:"party"`
-	Boxes           []Mon       `json:"boxes"`
-	BoxesRead       int         `json:"boxesRead"`
-	BoxesUnlocked   int         `json:"boxesUnlocked,omitempty"`
-	Money           uint32      `json:"money"`
+	VanillaDex      []string     `json:"vanillaDex"`
+	JohtoLeague     bool         `json:"johtoLeague"`
+	PartyComplete   bool         `json:"partyComplete"`
+	InvalidBoxSlots int          `json:"invalidBoxSlots"`
+	Layout          string       `json:"layout"`
+	ContextKey      string       `json:"-"`
+	SeenDex         []string     `json:"seenDex"`
+	TMIds           []int        `json:"tmBagIds"`
+	ItemIds         []int        `json:"itemBagIds"`
+	ExtraTMIds      []int        `json:"extraTmIds"`
+	ExtraTM         string       `json:"extraTm"`
+	Eggs            []Mon        `json:"eggs"`
+	PartyCount      int          `json:"partyCount"`
+	UnovaMask       int          `json:"unovaBadgeMask"`
+	JohtoMask       int          `json:"johtoBadgeMask"`
+	FirstLeague     bool         `json:"firstLeague"`
+	MoneyValid      bool         `json:"moneyValid"`
+	Identity        string       `json:"identity"`
+	Gender          int          `json:"gender"`
+	Standard        string       `json:"standard"`
+	Flags           string       `json:"flags"`
+	Regional        string       `json:"regional"`
+	RegionalWork    string       `json:"regionalWork"`
+	ExtendedWork    string       `json:"extendedWork"`
+	HighWork        string       `json:"highWork,omitempty"`
+	Dex             string       `json:"dex"`
+	Misc            string       `json:"misc"`
+	Position        string       `json:"position"`
+	Bag             map[int]int  `json:"bag"`
+	Species         []int        `json:"species"`
+	Party           []Mon        `json:"party"`
+	Boxes           []Mon        `json:"boxes"`
+	BoxesRead       int          `json:"boxesRead"`
+	BoxesUnlocked   int          `json:"boxesUnlocked,omitempty"`
+	Money           uint32       `json:"money"`
 	PlaySeconds     int          `json:"playSeconds"`
 	PlayValid       bool         `json:"playValid"`
 	Battle          *BattleState `json:"battle,omitempty"`
 }
 
 func decode(r []byte) (*Data, error) {
-	if !layoutSignature(r) {
-		return nil, errors.New("Disposition RAM BB2 non reconnue (profil 1.0.10)")
+	layout := nativeLayout(r)
+	if layout == "" {
+		return nil, errors.New("Disposition RAM BB2 non reconnue (profils 1.0.10 / 1.1.0)")
+	}
+	shift, codeShift, tmCount := 0, 0, 24
+	highSignature := "80afffff48b72002"
+	if layout == layout110 {
+		shift, codeShift, tmCount = 0x714, 0x590, 99
+		highSignature = "80afffff5cbe2002"
 	}
 	valid := func(a, n int) bool { return a >= dsBase && a <= dsBase+size-n }
 	read := func(a, n int) []byte { return r[a-dsBase : a-dsBase+n] }
@@ -234,7 +271,7 @@ func decode(r []byte) (*Data, error) {
 		return nil, errors.New("Dresseur non initialise")
 	}
 	hx := func(a, n int) string { return hex.EncodeToString(read(a, n)) }
-	d := &Data{Layout: "bb2-1010-layout-v1", ContextKey: fmt.Sprintf("%x:%x:%x", root, save, base), SeenDex: []string{}, TMIds: []int{}, ItemIds: []int{}, ExtraTMIds: []int{}, Eggs: []Mon{}, PartyCount: count, Identity: hex.EncodeToString(ps[4:24]), Gender: gender, Standard: hx(ev, 0x4de), Flags: hx(0x220bca0, 0x80), Regional: hx(0x220ba08, 0x180), RegionalWork: hx(0x220b7c8, 0x240), ExtendedWork: hx(0x220bd20, 0x100), Dex: hx(0x2208f24, 0x9a), Misc: hx(base+0x21100, 0xf0), Position: hx(base+0x19500, 0xa8), Bag: map[int]int{}, Species: []int{}, Party: []Mon{}, Boxes: []Mon{}, BoxesRead: 24, Money: u32(read(base+0x21100, 4), 0), PlaySeconds: u16(ps, 0x24)*3600 + int(ps[0x26])*60 + int(ps[0x27]), PlayValid: ps[0x26] < 60 && ps[0x27] < 60}
+	d := &Data{Layout: layout, ContextKey: fmt.Sprintf("%x:%x:%x", root, save, base), SeenDex: []string{}, TMIds: []int{}, ItemIds: []int{}, ExtraTMIds: []int{}, Eggs: []Mon{}, PartyCount: count, Identity: hex.EncodeToString(ps[4:24]), Gender: gender, Standard: hx(ev, 0x4de), Flags: hx(0x220bca0+shift, 0x80), Regional: hx(0x220ba08+shift, 0x180), RegionalWork: hx(0x220b7c8+shift, 0x240), ExtendedWork: hx(0x220bd20+shift, 0x100), Dex: hx(0x2208f24+shift, 0x9a), Misc: hx(base+0x21100, 0xf0), Position: hx(base+0x19500, 0xa8), Bag: map[int]int{}, Species: []int{}, Party: []Mon{}, Boxes: []Mon{}, BoxesRead: 24, Money: u32(read(base+0x21100, 4), 0), PlaySeconds: u16(ps, 0x24)*3600 + int(ps[0x26])*60 + int(ps[0x27]), PlayValid: ps[0x26] < 60 && ps[0x27] < 60}
 	// Vanilla Gen V live Pokédex: magic 0xBEEFCAFE, 5 bitmaps with 0x54 stride.
 	// Standard species use id-1. Confirmed by A/B/C snapshots: Corboss appears
 	// here before save while the extended serialized mirror still lacks it.
@@ -248,25 +285,25 @@ func decode(r []byte) (*Data, error) {
 	d.UnovaMask = int(read(base+0x21104, 1)[0])
 	for i := 0; i < 8; i++ {
 		j := 0x3f62 + i - 0x3400
-		if read(0x220ba08+j/8, 1)[0]&(1<<uint(j%8)) != 0 {
+		if read(0x220ba08+shift+j/8, 1)[0]&(1<<uint(j%8)) != 0 {
 			d.JohtoMask |= 1 << i
 		}
 	}
 	j := 0x352b - 0x3400
-	d.JohtoLeague = read(0x220ba08+j/8, 1)[0]&(1<<uint(j%8)) != 0
+	d.JohtoLeague = read(0x220ba08+shift+j/8, 1)[0]&(1<<uint(j%8)) != 0
 	d.FirstLeague = read(ev+0x35e+2400/8, 1)[0]&(1<<uint(2400%8)) != 0
 	for i := 1; i <= 4; i++ {
-		d.SeenDex = append(d.SeenDex, hx(0x2208f24+i*0x9a, 0x9a))
+		d.SeenDex = append(d.SeenDex, hx(0x2208f24+shift+i*0x9a, 0x9a))
 	}
-	d.ExtraTM = hx(0x22081b8, 0x40)
-	for i := 0; i < 24; i++ {
-		if read(0x22081b8+i/8, 1)[0]&(1<<uint(i%8)) != 0 {
+	d.ExtraTM = hx(0x22081b8+shift, 0x40)
+	for i := 0; i < tmCount; i++ {
+		if read(0x22081b8+shift+i/8, 1)[0]&(1<<uint(i%8)) != 0 {
 			d.ExtraTMIds = append(d.ExtraTMIds, 1024+i)
 		}
 	}
 	// Native variable accessor: 0x5080..0x50BF -> 0x0220B748 + 2*(id-0x5080).
-	if hx(0x2203ddc, 14) == "0a4bcb183f2b02d809485b00f6e7" && hx(0x2203e08, 8) == "80afffff48b72002" {
-		d.HighWork = hx(0x220b748, 0x80)
+	if hx(0x2203ddc+codeShift, 14) == "0a4bcb183f2b02d809485b00f6e7" && hx(0x2203e08+codeShift, 8) == highSignature {
+		d.HighWork = hx(0x220b748+shift, 0x80)
 	}
 	b := read(bag, 0x9ec)
 	items, tms := map[int]bool{}, map[int]bool{}
@@ -354,6 +391,8 @@ func decode(r []byte) (*Data, error) {
 		d.Species = append(d.Species, id)
 	}
 	sort.Ints(d.Species)
-	d.Battle = decodeBattle(r)
+	if layout == layout1010 {
+		d.Battle = decodeBattle(r)
+	} // No unverified battle pointer for 1.1.0.
 	return d, nil
 }

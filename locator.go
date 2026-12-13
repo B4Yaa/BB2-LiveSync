@@ -25,7 +25,9 @@ func locate(p Reader) (uintptr, error) {
 	if e != nil {
 		return 0, e
 	}
-	sig, _ := hex.DecodeString(sigs[0].hex)
+	oldSig, _ := hex.DecodeString(sigs[0].hex)
+	newSig, _ := hex.DecodeString(sigs110[0].hex)
+	signatures := [][]byte{oldSig, newSig}
 	for tier := 0; tier < 3; tier++ {
 		var found []uintptr
 		recognized := false
@@ -43,34 +45,36 @@ func locate(p Reader) (uintptr, error) {
 			// Scan image-backed writable regions in overlapping chunks (DeSmuME static MMU).
 			for offset := uintptr(0); offset < limit; offset += 0x200000 {
 				n := int(limit - offset)
-				if n > 0x200000+len(sig)-1 {
-					n = 0x200000 + len(sig) - 1
+				if n > 0x200000+len(oldSig)-1 {
+					n = 0x200000 + len(oldSig) - 1
 				}
 				head, e := p.Read(r.Base+offset, n)
 				if e != nil {
 					continue
 				}
-				for start := 0; start < len(head); {
-					hit := bytes.Index(head[start:], sig)
-					if hit < 0 {
-						break
-					}
-					hit += start
-					start = hit + 1
-					if hit >= 0x200000 || offset+uintptr(hit) < uintptr(sigs[0].offset) {
-						continue
-					}
-					a := r.Base + offset + uintptr(hit) - uintptr(sigs[0].offset)
-					if a%4 != 0 || a-r.Base > r.Size-size || tier == 0 && a != r.Base {
-						continue
-					}
-					ram, e := p.Read(a, size)
-					if e != nil || !layoutSignature(ram) {
-						continue
-					}
-					recognized = true
-					if _, e = decode(ram); e == nil {
-						found = append(found, a)
+				for _, sig := range signatures {
+					for start := 0; start < len(head); {
+						hit := bytes.Index(head[start:], sig)
+						if hit < 0 {
+							break
+						}
+						hit += start
+						start = hit + 1
+						if hit >= 0x200000 || offset+uintptr(hit) < uintptr(sigs[0].offset) {
+							continue
+						}
+						a := r.Base + offset + uintptr(hit) - uintptr(sigs[0].offset)
+						if a%4 != 0 || a-r.Base > r.Size-size || tier == 0 && a != r.Base {
+							continue
+						}
+						ram, e := p.Read(a, size)
+						if e != nil || nativeLayout(ram) == "" {
+							continue
+						}
+						recognized = true
+						if _, e = decode(ram); e == nil {
+							found = append(found, a)
+						}
 					}
 				}
 			}
@@ -85,5 +89,5 @@ func locate(p Reader) (uintptr, error) {
 			return 0, errors.New("ROM reconnue mais partie non initialisee")
 		}
 	}
-	return 0, errors.New("RAM BB2 introuvable : charger une partie BB2 1.0.10 compatible")
+	return 0, errors.New("RAM BB2 introuvable : charger une partie BB2 1.0.10 ou 1.1.0 compatible")
 }

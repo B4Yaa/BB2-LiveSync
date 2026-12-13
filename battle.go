@@ -1,25 +1,21 @@
 package main
 
-// BattleMove represents a single move slot and its live PP inside a Gen 5 / BB2 BattleMon.
+// Native battle decoder retained for the previously supported 1.0.10 layout.
 type BattleMove struct {
 	ID    int `json:"id"`
 	PP    int `json:"pp"`
 	MaxPP int `json:"maxPp"`
 }
-
-// BattleMon represents an active or benched Pokémon inside the live BB2 battle engine.
 type BattleMon struct {
 	Species int          `json:"species"`
 	Level   int          `json:"level"`
 	HP      int          `json:"hp"`
 	MaxHP   int          `json:"maxHp"`
 	Ability int          `json:"ability"`
-	Stats   [5]int       `json:"stats"`  // Atk, Def, SpA, SpD, Spe
-	Stages  [7]int       `json:"stages"` // Atk, Def, SpA, SpD, Spe, Acc, Eva (-6..+6)
+	Stats   [5]int       `json:"stats"`
+	Stages  [7]int       `json:"stages"`
 	Moves   []BattleMove `json:"moves"`
 }
-
-// BattleSide represents side-specific conditions (screens, hazards, tailwind).
 type BattleSide struct {
 	Reflect     int  `json:"reflect,omitempty"`
 	LightScreen int  `json:"lightScreen,omitempty"`
@@ -29,8 +25,6 @@ type BattleSide struct {
 	Spikes      int  `json:"spikes,omitempty"`
 	ToxicSpikes int  `json:"toxicSpikes,omitempty"`
 }
-
-// BattleField represents global field conditions (weather, terrain, rooms).
 type BattleField struct {
 	Weather      int    `json:"weather,omitempty"`
 	WeatherName  string `json:"weatherName,omitempty"`
@@ -42,8 +36,6 @@ type BattleField struct {
 	Gravity      int    `json:"gravity,omitempty"`
 	MagicRoom    int    `json:"magicRoom,omitempty"`
 }
-
-// BattleState represents the live in-battle state decoded from DS main RAM.
 type BattleState struct {
 	Active        bool        `json:"active"`
 	Field         BattleField `json:"field"`
@@ -60,11 +52,7 @@ func decodeBattleMon(r []byte, addr int) (BattleMon, bool) {
 	if o < 0 || o+0x140 > len(r) {
 		return BattleMon{}, false
 	}
-	sp := u16(r, o+0x0c)
-	maxHP := u16(r, o+0x0e)
-	hp := u16(r, o+0x10)
-	ability := u16(r, o+0x16)
-	lvl := int(r[o+0x18])
+	sp, maxHP, hp, ability, lvl := u16(r, o+0xc), u16(r, o+0xe), u16(r, o+0x10), u16(r, o+0x16), int(r[o+0x18])
 	if sp <= 0 || sp >= 1300 || maxHP <= 0 || maxHP > 2048 || hp > maxHP || lvl < 1 || lvl > 100 {
 		return BattleMon{}, false
 	}
@@ -88,27 +76,11 @@ func decodeBattleMon(r []byte, addr int) (BattleMon, bool) {
 		mo := o + 0x104 + i*14
 		id := u16(r, mo)
 		if id > 0 && id < 2000 {
-			moves = append(moves, BattleMove{
-				ID:    id,
-				PP:    int(r[mo+2]),
-				MaxPP: int(r[mo+3]),
-			})
+			moves = append(moves, BattleMove{ID: id, PP: int(r[mo+2]), MaxPP: int(r[mo+3])})
 		}
 	}
-	return BattleMon{
-		Species: sp,
-		Level:   lvl,
-		HP:      hp,
-		MaxHP:   maxHP,
-		Ability: ability,
-		Stats:   stats,
-		Stages:  stages,
-		Moves:   moves,
-	}, true
+	return BattleMon{Species: sp, Level: lvl, HP: hp, MaxHP: maxHP, Ability: ability, Stats: stats, Stages: stages, Moves: moves}, true
 }
-
-// decodeBattle extracts live in-battle state from a 4MB BB2 v1.0.10 RAM snapshot.
-// Returns nil when not currently in battle.
 func decodeBattle(r []byte) *BattleState {
 	if len(r) != size {
 		return nil
@@ -124,38 +96,27 @@ func decodeBattle(r []byte) *BattleState {
 		}
 		return p
 	}
-
-	// Static overlay pointer verified across 5 live BB2 v1.0.10 battle dumps:
-	//   0x021dd880 -> BtlPokeContainer (+0x04 = player slots, +0x20 = opponent slots)
 	container := readPtr(0x021dd880)
 	if container == 0 {
 		return nil
 	}
-
-	var pParty, oParty []BattleMon
+	var pp, op []BattleMon
 	for i := 0; i < 6; i++ {
 		if p := readPtr(container + 0x04 + i*4); p != 0 {
 			if bm, ok := decodeBattleMon(r, p); ok {
-				pParty = append(pParty, bm)
+				pp = append(pp, bm)
 			}
 		}
 	}
 	for i := 0; i < 6; i++ {
 		if p := readPtr(container + 0x20 + i*4); p != 0 {
 			if bm, ok := decodeBattleMon(r, p); ok {
-				oParty = append(oParty, bm)
+				op = append(op, bm)
 			}
 		}
 	}
-	if len(pParty) == 0 || len(oParty) == 0 {
+	if len(pp) == 0 || len(op) == 0 {
 		return nil
 	}
-
-	return &BattleState{
-		Active:        true,
-		Player:        &pParty[0],
-		Opponent:      &oParty[0],
-		PlayerParty:   pParty,
-		OpponentParty: oParty,
-	}
+	return &BattleState{Active: true, Player: &pp[0], Opponent: &op[0], PlayerParty: pp, OpponentParty: op}
 }
