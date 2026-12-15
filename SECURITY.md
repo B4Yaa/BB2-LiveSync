@@ -1,22 +1,26 @@
 # Security and release integrity
 
-## Dual-version Windows beta — BB2 v1.0.10 / v1.1.0
+## Living Dex update — BB2 v1.0.10 / v1.1.0 Windows beta
 
-VirusTotal results observed by the maintainer on 2026-12-13 (not a safety certification; live results may change):
+VirusTotal results observed by the maintainer on 2026-12-15 (not a safety certification; live results may change):
 
 | Artifact | Observed result | Report |
 | --- | --- | --- |
-| Exact Windows ZIP | 2/66 detections | [VirusTotal](https://www.virustotal.com/gui/file/5eab9fc73401f908f20aba22c55a5b4a267f742f22523a2f2bdb77c4005e2ef5) |
-| BB2-LiveSync.exe | 3/69 detections | [VirusTotal](https://www.virustotal.com/gui/file/bd8ab16086509f1776a2e3e5da3398bbfff0002ff7fcbcae1a9634582b11ccb1) |
+| Exact Windows ZIP | 0/66 detections | [VirusTotal](https://www.virustotal.com/gui/file/81f08cdd55552e175cccb92fb3c191ac0c2dda80977901dd92a06bb37bcaefac) |
+| BB2-LiveSync.exe | 2/68 detections | [VirusTotal](https://www.virustotal.com/gui/file/01dd36d3669b6545185ba6017326189a4cca1a4568e7f8790d976a7170dc6172) |
 
-Executable detections: Microsoft `Trojan:Win32/Wacatac.B!ml`, DeepInstinct `MALICIOUS`, Sangfor Engine Zero `Trojan.Win32.Save.a`. A Microsoft review has been initiated by the maintainer; no false-positive determination has been verified.
+SHA-256 of exact ZIP: `81f08cdd55552e175cccb92fb3c191ac0c2dda80977901dd92a06bb37bcaefac`
 
-SHA-256 of exact ZIP: `5eab9fc73401f908f20aba22c55a5b4a267f742f22523a2f2bdb77c4005e2ef5`
+SHA-256 of executable: `01dd36d3669b6545185ba6017326189a4cca1a4568e7f8790d976a7170dc6172`
 
-SHA-256 of executable: `bd8ab16086509f1776a2e3e5da3398bbfff0002ff7fcbcae1a9634582b11ccb1`
+The executable was built on Windows using Go 1.27.5 and the build settings in [README.md](README.md), then tested by the maintainer in-game. Independent byte-for-byte reproduction of this new build has not yet been verified. The exact scanned ZIP is distributed without repackaging.
 
-The executable was reproduced byte-for-byte from this source using Go 1.23.2 and the build command in [README.md](README.md). The application uses Windows process query and read permissions to inspect emulator RAM, a local HTTP server bound to 127.0.0.1 and explicit Windows pairing consent. It is unsigned. The detection may be a false positive, but this is not established by the scan count or reproducible build. Do not disable your antivirus or ignore its warnings. Users can inspect the code and decide whether to run it; Auto Sync is an alternative that does not require the executable.
+The application uses Windows process query and read permissions to inspect emulator RAM, a local HTTP server bound to 127.0.0.1 and explicit Windows pairing consent. It is unsigned. The two executable detections have not been independently established as false positives. A zero-detection ZIP does not certify the executable as safe. Do not disable your antivirus or ignore its warnings. Auto Sync is an alternative that does not require the executable.
 
-The release ZIP remains byte-for-byte unchanged to preserve its report and hash. SECURITY.txt inside it predates the scans; this page records the newer observed results without repackaging the release.
+## Previous release — historical results (2026-12-13)
+
+- Windows ZIP: [2/66 detections](https://www.virustotal.com/gui/file/5eab9fc73401f908f20aba22c55a5b4a267f742f22523a2f2bdb77c4005e2ef5).
+- Executable: [3/69 detections](https://www.virustotal.com/gui/file/bd8ab16086509f1776a2e3e5da3398bbfff0002ff7fcbcae1a9634582b11ccb1).
+- A Microsoft review was initiated for the previous executable; no false-positive determination was verified.
 
 For suspected vulnerabilities, contact the maintainer privately through the documentation project's usual support channel. Do not publish pairing tokens, private saves, ROMs or RAM dumps.

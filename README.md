@@ -14,6 +14,7 @@ For local documentation development at `http://127.0.0.1:8000`, use `Start-Previ
 
 - Automatic detection of melonDS and DeSmuME; melonDS tested with and without JIT.
 - Live Pokédex, trainer, item, party, PC storage (up to 40 boxes), badge and story progression data.
+- Real-time Living Dex progress from the current party and PC storage, validated on BB2 v1.1.0 with DeSmuME-Speed.
 - Read-only process memory access; no game memory writes or native autosave.
 - Local HTTP service bound to `127.0.0.1:8765`; documentation pairing requires explicit Windows consent. The pairing token is kept in memory.
 - Supports BB2 v1.0.10 and v1.1.0 through separate automatically detected memory layouts (24 and 99 additional TMs respectively). French v1.1.0 connection tested by the maintainer in melonDS on Windows; both layouts tested on recorded RAM snapshots. Other ROM language layouts and v1.1.0 DeSmuME runtime compatibility have not been independently validated. Advanced in-battle data is not exposed for v1.1.0 until validated. Playtime can lag behind gameplay, and save-state rollback detection is heuristic.
@@ -21,7 +22,7 @@ For local documentation development at `http://127.0.0.1:8000`, use `Start-Previ
 
 ## Build from source
 
-The validated binary was built using **Go 1.23.2**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
+The validated binary was built using **Go 1.27.5**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
 
 ```powershell
 $env:CGO_ENABLED = '0'
@@ -35,14 +36,14 @@ Get-FileHash -Algorithm SHA256 .\BB2-LiveSync.exe
 Expected SHA-256 for the validated release:
 
 ```
-bd8ab16086509f1776a2e3e5da3398bbfff0002ff7fcbcae1a9634582b11ccb1
+01dd36d3669b6545185ba6017326189a4cca1a4568e7f8790d976a7170dc6172
 ```
 
-The command above reproduced the distributed executable byte-for-byte in a Linux build environment using Go 1.23.2. Different Go versions or build settings may produce different hashes.
+The current executable was built and tested on Windows with Go 1.27.5 using the settings above. Independent byte-for-byte reproduction of this build has not yet been verified. Different Go versions or build settings may produce different hashes.
 
 ## Tests
 
-Run `go test -v ./...` from the repository root. Tests that require real RAM fixtures skip when the environment variables `BB2_TEST_RAM`, `BB2_TEST_EXTENDED_RAM`, `BB2_TEST_110_RAM` and `BB2_TEST_110_RAM2` are absent. The original regression fixtures contain private game data and are intentionally not distributed. Those tests use specific reference snapshots, not arbitrary RAM captures. All 15 top-level tests passed with the matching old and new fixtures using `go test -v ./...` on Linux with Go 1.23.2.
+Run `go test -v ./...` from the repository root. Tests that require real RAM fixtures skip when the environment variables `BB2_TEST_RAM`, `BB2_TEST_EXTENDED_RAM`, `BB2_TEST_110_RAM` and `BB2_TEST_110_RAM2` or `BB2_LIVING_RAM` are absent. The original regression fixtures contain private game data and are intentionally not distributed. Those tests use specific reference snapshots, not arbitrary RAM captures. The previous release passed all 15 top-level tests with its matching fixtures on Linux with Go 1.23.2. For the Living Dex fix, all tests executed on Windows passed (private-fixture tests skipped); the maintainer also validated the real-time Living Dex in-game. The exact empty PC marker regression test passed.
 
 ## Source layout
 

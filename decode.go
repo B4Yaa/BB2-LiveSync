@@ -382,7 +382,7 @@ func decode(r []byte) (*Data, error) {
 					d.Boxes = append(d.Boxes, m)
 					species[m.ID] = true
 				}
-			} else if u32(rec, 0) != 0 || u16(rec, 6) != 0 {
+			} else if (u32(rec, 0) != 0 || u16(rec, 6) != 0) && !isEmptyPCMarker(rec) {
 				d.InvalidBoxSlots++
 			}
 		}
