@@ -171,7 +171,7 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 					addr = 0
 					reset("Selection de processus changee")
 				}
-				fail(fmt.Sprintf("Ouvrir une seule instance de melonDS ou DeSmuME (%d detectee(s))", len(ps)))
+				fail(fmt.Sprintf("Ouvrir une seule instance de melonDS, DeSmuME ou SoulDew (mode natif DS) (%d detectee(s))", len(ps)))
 				return
 			}
 			if p != nil && p.Info.PID != ps[0].PID {
