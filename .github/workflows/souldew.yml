@@ -1,0 +1,28 @@
+name: SoulDew diagnostic
+on:
+  push:
+    branches: [souldew-support]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: .\build-souldew.cmd
+      - run: |
+          "test","" | .\BB2-SoulDew-Diagnostic.exe
+          if (!(Select-String -Path BB2-SoulDew-*.txt -Pattern 'NO_SOULDEW')) { throw 'Smoke test failed' }
+          Get-FileHash BB2-SoulDew-Diagnostic.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BB2-SoulDew-Diagnostic-V1
+          path: BB2-SoulDew-Diagnostic.exe
+          retention-days: 7
