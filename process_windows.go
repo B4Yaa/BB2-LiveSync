@@ -34,17 +34,22 @@ func processes() ([]ProcInfo, error) {
 	if e = syscall.Process32First(h, &ent); e != nil {
 		return nil, e
 	}
-	var out []ProcInfo
+	var out, hosts []ProcInfo
+	var soulDew bool
 	for {
 		n := syscall.UTF16ToString(ent.ExeFile[:])
-		if emuRE.MatchString(n) || strings.EqualFold(n, "DeSmuME_0.9.13_x64.exe") {
+		if strings.EqualFold(n, "souldew.exe") {
+			soulDew = true
+		} else if strings.EqualFold(n, "retrohost.exe") {
+			hosts = append(hosts, ProcInfo{ent.ProcessID, n})
+		} else if emuRE.MatchString(n) || strings.EqualFold(n, "DeSmuME_0.9.13_x64.exe") {
 			out = append(out, ProcInfo{ent.ProcessID, n})
 		}
 		if e = syscall.Process32Next(h, &ent); e != nil {
 			break
 		}
 	}
-	return out, nil
+	return addSoulDewHosts(out, hosts, soulDew, hasMelonDSCore), nil
 }
 
 type Process struct {
@@ -109,4 +114,46 @@ func (p *Process) Regions() ([]Region, error) {
 		a = end
 	}
 	return out, nil
+}
+
+func addSoulDewHosts(out, hosts []ProcInfo, running bool, check func(uint32) bool) []ProcInfo {
+	if running {
+		for _, host := range hosts {
+			if check(host.PID) {
+				out = append(out, host)
+			}
+		}
+	}
+	return out
+}
+
+type moduleEntry struct {
+	Size, ID, PID, Global, Local uint32
+	Base uintptr
+	Length uint32
+	Handle uintptr
+	Name [256]uint16
+	Path [260]uint16
+}
+
+// retrohost can also run other consoles. Require the same DS module as the diagnostic.
+func hasMelonDSCore(pid uint32) bool {
+	const modules = 0x08 | 0x10
+	h, err := syscall.CreateToolhelp32Snapshot(modules, pid)
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	var m moduleEntry
+	m.Size = uint32(unsafe.Sizeof(m))
+	first, next := kernel.NewProc("Module32FirstW"), kernel.NewProc("Module32NextW")
+	for f := first; ; f = next {
+		ok, _, _ := f.Call(uintptr(h), uintptr(unsafe.Pointer(&m)))
+		if ok == 0 {
+			return false
+		}
+		if strings.EqualFold(syscall.UTF16ToString(m.Name[:]), "melondsds_libretro.dll") {
+			return true
+		}
+	}
 }

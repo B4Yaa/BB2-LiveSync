@@ -1,6 +1,6 @@
 # BB2 Live Sync
 
-A read-only Windows companion for the Pokémon Boundless Black 2 documentation. It synchronizes game progress directly from melonDS or DeSmuME without requiring an in-game save.
+A read-only Windows companion for the Pokémon Boundless Black 2 documentation. It synchronizes game progress directly from melonDS, DeSmuME or SoulDew without requiring an in-game save.
 
 **Documentation:** https://b4yaa.github.io/boundless-black-2/docs/profile/
 
@@ -12,17 +12,17 @@ For local documentation development at `http://127.0.0.1:8000`, use `Start-Previ
 
 ## Features and limitations
 
-- Automatic detection of melonDS and DeSmuME; melonDS tested with and without JIT.
+- Automatic detection of SoulDew (retrohost.exe with melondsds_libretro.dll), melonDS and DeSmuME. SoulDew tested in-game with French BB2 v1.1.0 on Windows. Windows tests passed with private fixtures skipped. melonDS tested with and without JIT.
 - Live Pokédex, trainer, item, party, PC storage (up to 40 boxes), badge and story progression data.
 - Real-time Living Dex progress from the current party and PC storage, validated on BB2 v1.1.0 with DeSmuME-Speed.
 - Read-only process memory access; no game memory writes or native autosave.
 - Local HTTP service bound to `127.0.0.1:8765`; documentation pairing requires explicit Windows consent. The pairing token is kept in memory.
 - Supports BB2 v1.0.10 and v1.1.0 through separate automatically detected memory layouts (24 and 99 additional TMs respectively). French v1.1.0 connection tested by the maintainer in melonDS on Windows; both layouts tested on recorded RAM snapshots. Other ROM language layouts and v1.1.0 DeSmuME runtime compatibility have not been independently validated. Advanced in-battle data is not exposed for v1.1.0 until validated. Playtime can lag behind gameplay, and save-state rollback detection is heuristic.
-- Windows x64 binary is unsigned. See [SECURITY.md](SECURITY.md) for hashes and the actual antivirus results.
+- Windows x64 binary is unsigned. See [SECURITY.md](SECURITY.md) for hashes and release notes.
 
 ## Build from source
 
-The validated binary was built using **Go 1.27.5**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
+The validated binary was built using **Go 1.25.14**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
 
 ```powershell
 $env:CGO_ENABLED = '0'
@@ -36,10 +36,10 @@ Get-FileHash -Algorithm SHA256 .\BB2-LiveSync.exe
 Expected SHA-256 for the validated release:
 
 ```
-01dd36d3669b6545185ba6017326189a4cca1a4568e7f8790d976a7170dc6172
+036a14777b67934e3ad7cda3143c1010dbd8d2afb5ca2f1e592ccc7897fc222a
 ```
 
-The current executable was built and tested on Windows with Go 1.27.5 using the settings above. Independent byte-for-byte reproduction of this build has not yet been verified. Different Go versions or build settings may produce different hashes.
+The current executable was built and tested on Windows with Go 1.25.14 using the settings above. Independent byte-for-byte reproduction of this build has not yet been verified. Different Go versions or build settings may produce different hashes.
 
 ## Tests
 
