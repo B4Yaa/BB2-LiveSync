@@ -1,12 +1,12 @@
 # Security and release integrity
 
-## SoulDew support — Windows x64
+## SoulDew support and Black Tower / White Treehollow tracking — Windows x64
 
-SHA-256 of BB2-LiveSync-Windows.zip: `7f137a95bb8c224d2ed940c5ca736f572bcf1507cc60a882bb439b995663768c`
+SHA-256 of BB2-LiveSync-Windows.zip: `54b192967500e716094cc7357c4526dd67c67015f84307f2a759a95229ebb0af`
 
-SHA-256 of BB2-LiveSync.exe: `036a14777b67934e3ad7cda3143c1010dbd8d2afb5ca2f1e592ccc7897fc222a`
+SHA-256 of BB2-LiveSync.exe: `39a0b283d04975832fbbfa7fa62658d78177b5aa99a5333ffd188393c0e13841`
 
-Built on Windows with Go 1.25.14. This executable is unsigned. No VirusTotal results have been verified for this build. Keep antivirus protection enabled. Auto Sync remains available without the executable.
+Built on Windows with Go 1.27.5. This executable is unsigned. No VirusTotal results have been verified for this build. Keep antivirus protection enabled. Auto Sync remains available without the executable.
 
 ## Previous release — Living Dex update — BB2 v1.0.10 / v1.1.0 Windows beta
 
