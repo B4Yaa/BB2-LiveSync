@@ -13,6 +13,7 @@ For local documentation development at `http://127.0.0.1:8000`, use `Start-Previ
 ## Features and limitations
 
 - Automatic detection of SoulDew (retrohost.exe with melondsds_libretro.dll), melonDS and DeSmuME. SoulDew tested in-game with French BB2 v1.1.0 on Windows. Windows tests passed with private fixtures skipped. melonDS tested with and without JIT.
+- BB2 v1.1.0 facility tracking includes separate Black Tower and White Treehollow records, the challenge floor and temporary trainer slots. A new challenge replaces the previous slots. Only boss clears count toward overall trainer progress.
 - Live Pokédex, trainer, item, party, PC storage (up to 40 boxes), badge and story progression data.
 - Real-time Living Dex progress from the current party and PC storage, validated on BB2 v1.1.0 with DeSmuME-Speed.
 - Read-only process memory access; no game memory writes or native autosave.

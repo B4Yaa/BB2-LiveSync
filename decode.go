@@ -201,6 +201,7 @@ type Data struct {
 	ItemIds         []int        `json:"itemBagIds"`
 	ExtraTMIds      []int        `json:"extraTmIds"`
 	ExtraTM         string       `json:"extraTm"`
+	Tower           string       `json:"tower,omitempty"`
 	Eggs            []Mon        `json:"eggs"`
 	PartyCount      int          `json:"partyCount"`
 	UnovaMask       int          `json:"unovaBadgeMask"`
@@ -294,6 +295,14 @@ func decode(r []byte) (*Data, error) {
 	d.FirstLeague = read(ev+0x35e+2400/8, 1)[0]&(1<<uint(2400%8)) != 0
 	for i := 1; i <= 4; i++ {
 		d.SeenDex = append(d.SeenDex, hx(0x2208f24+shift+i*0x9a, 0x9a))
+	}
+	// Only expose challenge masks, floor and the two records. Verify the
+	// block 69 directory entry, four entries before PC block 73.
+	if layout == layout110 && valid(base-0x128, 12) && valid(base+0x25800, 0x60) {
+		entry := read(base-0x128, 12)
+		if u32(entry, 0) == 69 && u32(entry, 4) == 0x60 && u32(entry, 8) == 0x25800 {
+			d.Tower = hx(base+0x25804, 20) + hx(base+0x2581d, 1) + hx(base+0x2581f, 2)
+		}
 	}
 	d.ExtraTM = hx(0x22081b8+shift, 0x40)
 	for i := 0; i < tmCount; i++ {

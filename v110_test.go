@@ -91,3 +91,39 @@ func containsTM(ids []int, id int) bool {
 	}
 	return false
 }
+
+func TestTowerProgress(t *testing.T) {
+	path := os.Getenv("BB2_TEST_110_RAM")
+	if path == "" {
+		t.Skip("fixture absent")
+	}
+	r, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := decode(r)
+	if err != nil || len(d.Tower) != 46 {
+		t.Fatalf("facility block not recognized: %v", err)
+	}
+	root := int(u32(r, 0x1410f4)) - dsBase
+	save := int(u32(r, root+0x1c)) - dsBase
+	base := int(u32(r, save+0x190)) - dsBase - 0x18400
+	q := bytes.Clone(r)
+	block := q[base+0x25800 : base+0x25860]
+	clear(block)
+	block[4], block[32] = 0x3f, 1
+	before, err := decode(q)
+	if err != nil || before.Tower != "3f00000000000000000000000000000000000000000001" {
+		t.Fatal("expected six ordinary wins and the first Black Tower boss")
+	}
+	block[4], block[8], block[29], block[31] = 1, 4, 6, 2
+	after, err := decode(q)
+	if err != nil || after.Tower != "0100000004000000000000000000000000000000060201" || stable(before, after) {
+		t.Fatal("floor or independent White Treehollow record lost")
+	}
+	q[base-0x128+8] ^= 1
+	bad, err := decode(q)
+	if err != nil || bad.Tower != "" {
+		t.Fatal("invalid block directory should disable facility tracking only")
+	}
+}
