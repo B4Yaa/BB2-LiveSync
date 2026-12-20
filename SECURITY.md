@@ -6,7 +6,16 @@ SHA-256 of BB2-LiveSync-Windows.zip: `54b192967500e716094cc7357c4526dd67c67015f8
 
 SHA-256 of BB2-LiveSync.exe: `39a0b283d04975832fbbfa7fa62658d78177b5aa99a5333ffd188393c0e13841`
 
-Built on Windows with Go 1.27.5. This executable is unsigned. No VirusTotal results have been verified for this build. Keep antivirus protection enabled. Auto Sync remains available without the executable.
+Built on Windows with Go 1.27.5. This executable is unsigned. The maintainer observed these VirusTotal results on 2026-12-20.
+
+| File | Detections | Report |
+| --- | --- | --- |
+| BB2-LiveSync-Windows.zip | 0/67 | [View ZIP report](https://www.virustotal.com/gui/file/54b192967500e716094cc7357c4526dd67c67015f84307f2a759a95229ebb0af) |
+| BB2-LiveSync.exe | 1/69 | [View executable report](https://www.virustotal.com/gui/file/39a0b283d04975832fbbfa7fa62658d78177b5aa99a5333ffd188393c0e13841) |
+
+One vendor flagged the executable. We have not confirmed whether this is a false positive. The ZIP result does not guarantee that the executable is safe. Results can change over time.
+
+Keep antivirus protection enabled. Auto Sync remains available without the executable.
 
 ## Previous release — Living Dex update — BB2 v1.0.10 / v1.1.0 Windows beta
 
