@@ -1,6 +1,14 @@
 # Security and release integrity
 
-## SoulDew support and Black Tower / White Treehollow tracking — Windows x64
+## Faster Live Sync and experimental battle tracking — Windows x64
+
+SHA-256 of BB2-LiveSync-Windows.zip: `793a132ca743c008cd10c307a11f99e51de72dd2c580e5b5b917482bdc2f435e`
+
+SHA-256 of BB2-LiveSync.exe: `9859f3c201cf6687d83b7d39cf76429d62b0aaf5c6bfde30e0fdd997851b1eed`
+
+Built on Windows with Go 1.27.5. This executable is unsigned. No VirusTotal results have been verified for these files. Keep antivirus protection enabled. Auto Sync remains available without the executable.
+
+## Previous release — SoulDew support and Black Tower / White Treehollow tracking — Windows x64
 
 SHA-256 of BB2-LiveSync-Windows.zip: `54b192967500e716094cc7357c4526dd67c67015f84307f2a759a95229ebb0af`
 

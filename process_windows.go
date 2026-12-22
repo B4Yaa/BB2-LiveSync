@@ -75,12 +75,19 @@ func (p *Process) Read(a uintptr, n int) ([]byte, error) {
 		return nil, fmt.Errorf("taille invalide")
 	}
 	b := make([]byte, n)
+	if err := p.readInto(a, b); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+func (p *Process) readInto(a uintptr, b []byte) error {
+	n := len(b)
 	var got uintptr
 	r, _, e := readMemory.Call(uintptr(p.h), a, uintptr(unsafe.Pointer(&b[0])), uintptr(n), uintptr(unsafe.Pointer(&got)))
 	if r == 0 || got != uintptr(n) {
-		return nil, fmt.Errorf("ReadProcessMemory: %v", e)
+		return fmt.Errorf("ReadProcessMemory: %v", e)
 	}
-	return b, nil
+	return nil
 }
 
 type mbi struct {
@@ -129,11 +136,11 @@ func addSoulDewHosts(out, hosts []ProcInfo, running bool, check func(uint32) boo
 
 type moduleEntry struct {
 	Size, ID, PID, Global, Local uint32
-	Base uintptr
-	Length uint32
-	Handle uintptr
-	Name [256]uint16
-	Path [260]uint16
+	Base                         uintptr
+	Length                       uint32
+	Handle                       uintptr
+	Name                         [256]uint16
+	Path                         [260]uint16
 }
 
 // retrohost can also run other consoles. Require the same DS module as the diagnostic.

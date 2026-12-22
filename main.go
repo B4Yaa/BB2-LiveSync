@@ -38,19 +38,96 @@ type Snapshot struct {
 	*Data
 }
 type State struct {
-	mu sync.RWMutex
-	x  Snapshot
-	at time.Time
+	mu                            sync.RWMutex
+	x                             Snapshot
+	at                            time.Time
+	published                     Snapshot
+	revision, boxesAt, progressAt uint64
+	changed, wake                 chan struct{}
+	demand                        time.Time
 }
 
-func (s *State) Set(x Snapshot) { s.mu.Lock(); defer s.mu.Unlock(); s.x = x; s.at = time.Now() }
-func (s *State) Get() Snapshot {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func sameBoxes(a, b *Data) bool {
+	return a != nil && b != nil && len(a.Boxes) == len(b.Boxes) && (len(a.Boxes) == 0 || &a.Boxes[0] == &b.Boxes[0])
+}
+
+// A small update can only change values that do not affect progress.
+// Map, badges, trainer, flags, party, PC and all future fields must agree.
+func sameProgress(a, b *Data) bool {
+	if !sameBoxes(a, b) || len(a.Position) != 0xa8*2 || len(b.Position) != 0xa8*2 || len(a.Misc) != 0xf0*2 || len(b.Misc) != 0xf0*2 {
+		return false
+	}
+	x, y := *a, *b
+	x.Position, y.Position = a.Position[8:12], b.Position[8:12]
+	x.Misc, y.Misc = a.Misc[8:], b.Misc[8:]
+	x.Money = y.Money
+	x.Battle = y.Battle
+	return stable(&x, &y)
+}
+
+func (s *State) Set(x Snapshot) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	same := s.x == x && time.Since(s.at) <= 20*time.Second
+	s.x = x
+	s.at = time.Now()
+	if same && s.revision > 0 {
+		return
+	}
+	old := s.published
+	if s.revision > 0 && old.Status == x.Status && old.Message == x.Message && old.Session == x.Session && old.Emulator == x.Emulator && old.ResetReason == x.ResetReason {
+		if x.Data == old.Data {
+			return
+		}
+		if x.Data != nil && old.Data != nil && stable(old.Data, x.Data) &&
+			x.PlaySeconds >= old.PlaySeconds && x.PlaySeconds-old.PlaySeconds < 5 && old.PlaySeconds/60 == x.PlaySeconds/60 {
+			return
+		}
+	}
+	s.revision++
+	if old.Session != x.Session || !sameBoxes(old.Data, x.Data) {
+		s.boxesAt = s.revision
+	}
+	if old.Session != x.Session || old.Emulator != x.Emulator || old.ResetReason != x.ResetReason || !sameProgress(old.Data, x.Data) {
+		s.progressAt = s.revision
+	}
+	s.published = x
+	if s.changed != nil {
+		close(s.changed)
+	}
+	s.changed = make(chan struct{})
+}
+
+func (s *State) current() Snapshot {
 	if s.x.Status == "live" && time.Since(s.at) > 20*time.Second {
 		return Snapshot{Status: "stale", Message: "Aucune lecture recente"}
 	}
 	return s.x
+}
+func (s *State) Get() Snapshot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.current()
+}
+
+// Only an authenticated watch needs frequent reads. A crashed tab loses
+// its lease even if the browser never sends DELETE.
+func (s *State) requestWatch() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Now().After(s.demand) && s.wake != nil {
+		close(s.wake)
+		s.wake = nil
+	}
+	s.demand = time.Now().Add(20 * time.Second)
+}
+func (s *State) cadence() (bool, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.wake == nil {
+		s.wake = make(chan struct{})
+	}
+	return time.Now().Before(s.demand), s.wake
 }
 func session() string {
 	var b [16]byte
@@ -61,12 +138,18 @@ func session() string {
 }
 func stable(a, b *Data) bool {
 	// Play time can tick between reads; all other exposed data must agree.
+	if a == b {
+		return true
+	}
 	x, y := *a, *b
 	x.PlaySeconds = 0
 	y.PlaySeconds = 0
 	return reflect.DeepEqual(x, y)
 }
 func lostBits(a, b string, start, end int) bool {
+	if a == b {
+		return false
+	}
 	x, _ := hex.DecodeString(a)
 	y, _ := hex.DecodeString(b)
 	for i := start; i < end && i/8 < len(x) && i/8 < len(y); i++ {
@@ -131,6 +214,8 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 	var p *Process
 	var addr uintptr
 	var prev *Data
+	var sampler ramSampler
+	var nextScan, fastUntil time.Time
 	sid := session()
 	seq := 0
 	reason := ""
@@ -146,9 +231,10 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 			p.Close()
 		}
 	}()
-	reset := func(why string) { sid = session(); seq = 0; prev = nil; reason = why }
+	reset := func(why string) { sid = session(); seq = 0; prev = nil; sampler.last = nil; reason = why }
 	fail := func(m string) { report(m); s.Set(Snapshot{Status: "waiting", Message: m}) }
 	for ctx.Err() == nil {
+		watch, wake := s.cadence()
 		delay := 5 * time.Second
 		func() {
 			if p != nil && !p.Alive() {
@@ -157,37 +243,41 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 				addr = 0
 				reset("Emulateur redemarre")
 			}
-			// Recheck the process list every cycle, not only on first attach.
-			ps, e := processes()
-			if e != nil {
-				fail(e.Error())
-				return
-			}
-			ps = selectProcesses(ps, pid)
-			if len(ps) != 1 {
-				if p != nil {
-					p.Close()
-					p = nil
-					addr = 0
-					reset("Selection de processus changee")
-				}
-				fail(fmt.Sprintf("Ouvrir une seule instance de melonDS, DeSmuME ou SoulDew (mode natif DS) (%d detectee(s))", len(ps)))
-				return
-			}
-			if p != nil && p.Info.PID != ps[0].PID {
-				p.Close()
-				p = nil
-				addr = 0
-				reset("Emulateur change")
-			}
-			if p == nil {
-				p, e = attach(ps[0])
+			// Preserve the original process selection cadence independently
+			// of the faster read loop. Check liveness on every sample.
+			if p == nil || addr == 0 || !time.Now().Before(nextScan) {
+				nextScan = time.Now().Add(5 * time.Second)
+				ps, e := processes()
 				if e != nil {
 					fail(e.Error())
 					return
 				}
-				report(fmt.Sprintf("Processus %s PID %d ouvert en lecture seule", p.Info.Name, p.Info.PID))
-				reset("Nouvelle connexion")
+				ps = selectProcesses(ps, pid)
+				if len(ps) != 1 {
+					if p != nil {
+						p.Close()
+						p = nil
+						addr = 0
+						reset("Selection de processus changee")
+					}
+					fail(fmt.Sprintf("Ouvrir une seule instance de melonDS, DeSmuME ou SoulDew (mode natif DS) (%d detectee(s))", len(ps)))
+					return
+				}
+				if p != nil && p.Info.PID != ps[0].PID {
+					p.Close()
+					p = nil
+					addr = 0
+					reset("Emulateur change")
+				}
+				if p == nil {
+					p, e = attach(ps[0])
+					if e != nil {
+						fail(e.Error())
+						return
+					}
+					report(fmt.Sprintf("Processus %s PID %d ouvert en lecture seule", p.Info.Name, p.Info.PID))
+					reset("Nouvelle connexion")
+				}
 			}
 			if addr == 0 {
 				var e error
@@ -200,45 +290,58 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 				report(fmt.Sprintf("RAM candidate 0x%X", addr))
 				reset("RAM localisee")
 			}
-			a, e := p.Read(addr, size)
-			if e != nil {
-				addr = 0
-				reset("Lecture interrompue")
-				fail(e.Error())
+			if watch {
+				delay = 25 * time.Millisecond
+				if time.Now().Before(fastUntil) {
+					delay = 10 * time.Millisecond
+				}
+			} else {
+				sampler.last = nil
+			}
+			read := func() *Data {
+				d, err := sampler.sample(p, addr)
+				if err != nil {
+					addr = 0
+					reset("Lecture interrompue")
+					fail(err.Error())
+					delay = 5 * time.Second
+				}
+				return d
+			}
+			da := read()
+			if da == nil {
 				return
 			}
-			da, e := decode(a)
-			if e != nil {
-				addr = 0
-				reset("Contexte de jeu change")
-				fail(e.Error())
+			// An identical sample is already validated. Confirm every new
+			// state against a second independent read before publishing it.
+			db := da
+			if da != prev {
+				db = read()
+				if db == nil {
+					return
+				}
+				if !stable(da, db) {
+					report("Lecture en transition, nouvel essai")
+					s.Set(Snapshot{Status: "waiting", Message: "Lecture en transition"})
+					if !watch {
+						delay = time.Second
+					}
+					return
+				}
+			} else if watch {
+				s.Set(Snapshot{Status: "live", Session: sid, Seq: seq, Emulator: p.Info.Name, ResetReason: reason, Data: db})
 				return
 			}
-			b, e := p.Read(addr, size)
-			if e != nil {
-				addr = 0
-				reset("Lecture interrompue")
-				fail(e.Error())
-				return
-			}
-			db, e := decode(b)
-			if e != nil {
-				addr = 0
-				reset("Contexte de jeu change")
-				fail(e.Error())
-				return
-			}
-			if !stable(da, db) {
-				report("Lecture en transition, nouvel essai")
-				s.Set(Snapshot{Status: "waiting", Message: "Lecture en transition"})
-				delay = time.Second
-				return
+			if watch && (prev == nil || !stable(prev, db)) {
+				fastUntil = time.Now().Add(time.Second)
+				delay = 10 * time.Millisecond
 			}
 			if why := resetReason(prev, db); why != "" {
 				reset(why)
 				report(why)
 			}
 			prev = db
+			sampler.last = db
 			seq++
 			s.Set(Snapshot{Status: "live", Session: sid, Seq: seq, Emulator: p.Info.Name, ResetReason: reason, Data: db})
 			report(fmt.Sprintf("CONNECTE : %s PID %d RAM 0x%X (lecture seule)", p.Info.Name, p.Info.PID, addr))
@@ -246,6 +349,7 @@ func worker(ctx context.Context, s *State, pid uint, logger *log.Logger) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-wake:
 		case <-time.After(delay):
 		}
 	}

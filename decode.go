@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -100,26 +101,28 @@ var orders = func() [][4]int {
 }()
 
 type Mon struct {
-	BattleValid bool   `json:"battleValid,omitempty"`
-	Raw         string `json:"raw"`
-	HP          int    `json:"hp,omitempty"`
-	MaxHP       int    `json:"maxHp,omitempty"`
-	ID          int    `json:"id"`
-	Form        int    `json:"form"`
-	Shiny       bool   `json:"shiny"`
-	Held        int    `json:"heldItem"`
-	Box         int    `json:"box"`
-	Slot        int    `json:"slot"`
-	Level       int    `json:"level,omitempty"`
-	Egg         bool   `json:"egg,omitempty"`
-	PID         string `json:"pid"`
-	Exp         uint32 `json:"exp"`
-	Nature      int    `json:"nature"`
-	Ability     int    `json:"ability"`
-	IVs         [6]int `json:"ivs"`
-	EVs         [6]int `json:"evs"`
-	Moves       []int  `json:"moves"`
-	PP          [4]int `json:"pp,omitempty"`
+	Stats       []int   `json:"stats,omitempty"`
+	Status      *string `json:"status,omitempty"`
+	BattleValid bool    `json:"battleValid,omitempty"`
+	Raw         string  `json:"raw"`
+	HP          int     `json:"hp,omitempty"`
+	MaxHP       int     `json:"maxHp,omitempty"`
+	ID          int     `json:"id"`
+	Form        int     `json:"form"`
+	Shiny       bool    `json:"shiny"`
+	Held        int     `json:"heldItem"`
+	Box         int     `json:"box"`
+	Slot        int     `json:"slot"`
+	Level       int     `json:"level,omitempty"`
+	Egg         bool    `json:"egg,omitempty"`
+	PID         string  `json:"pid"`
+	Exp         uint32  `json:"exp"`
+	Nature      int     `json:"nature"`
+	Ability     int     `json:"ability"`
+	IVs         [6]int  `json:"ivs"`
+	EVs         [6]int  `json:"evs"`
+	Moves       []int   `json:"moves"`
+	PP          [4]int  `json:"pp,omitempty"`
 }
 
 func pokemon(s []byte, box, slot int) (Mon, bool) {
@@ -175,6 +178,8 @@ func pokemon(s []byte, box, slot int) (Mon, bool) {
 			seed = seed*0x41c64e6d + 0x6073
 			battle[i] = uint16(u16(s, 136+2*i)) ^ uint16(seed>>16)
 		}
+		m.Status = nativeStatus(int(battle[0]))
+		m.Stats = []int{int(battle[4]), int(battle[5]), int(battle[6]), int(battle[8]), int(battle[9]), int(battle[7])}
 		m.Level = int(battle[2] & 255)
 		m.HP = int(battle[3])
 		m.MaxHP = int(battle[4])
@@ -231,7 +236,22 @@ type Data struct {
 	Battle          *BattleState `json:"battle,omitempty"`
 }
 
-func decode(r []byte) (*Data, error) {
+func (d *Data) readCounters(r []byte, base int) {
+	clock := r[base+0x19424 : base+0x19428]
+	d.PlaySeconds = u16(clock, 0)*3600 + int(clock[2])*60 + int(clock[3])
+	d.PlayValid = clock[2] < 60 && clock[3] < 60
+	d.Money = u32(r, base+0x21100)
+	d.MoneyValid = d.Money <= 9999999
+	d.UnovaMask = int(r[base+0x21104])
+	d.Misc = hex.EncodeToString(r[base+0x21100 : base+0x211f0])
+	d.Position = hex.EncodeToString(r[base+0x19500 : base+0x195a8])
+}
+
+func decode(r []byte) (*Data, error) { return decodeWithPC(r, nil) }
+
+// cached is immutable and only supplied after a byte-for-byte comparison
+// of the PC blocks and verification of the same block directory.
+func decodeWithPC(r []byte, cached *Data) (*Data, error) {
 	layout := nativeLayout(r)
 	if layout == "" {
 		return nil, errors.New("Disposition RAM BB2 non reconnue (profils 1.0.10 / 1.1.0)")
@@ -272,7 +292,7 @@ func decode(r []byte) (*Data, error) {
 		return nil, errors.New("Dresseur non initialise")
 	}
 	hx := func(a, n int) string { return hex.EncodeToString(read(a, n)) }
-	d := &Data{Layout: layout, ContextKey: fmt.Sprintf("%x:%x:%x", root, save, base), SeenDex: []string{}, TMIds: []int{}, ItemIds: []int{}, ExtraTMIds: []int{}, Eggs: []Mon{}, PartyCount: count, Identity: hex.EncodeToString(ps[4:24]), Gender: gender, Standard: hx(ev, 0x4de), Flags: hx(0x220bca0+shift, 0x80), Regional: hx(0x220ba08+shift, 0x180), RegionalWork: hx(0x220b7c8+shift, 0x240), ExtendedWork: hx(0x220bd20+shift, 0x100), Dex: hx(0x2208f24+shift, 0x9a), Misc: hx(base+0x21100, 0xf0), Position: hx(base+0x19500, 0xa8), Bag: map[int]int{}, Species: []int{}, Party: []Mon{}, Boxes: []Mon{}, BoxesRead: 24, Money: u32(read(base+0x21100, 4), 0), PlaySeconds: u16(ps, 0x24)*3600 + int(ps[0x26])*60 + int(ps[0x27]), PlayValid: ps[0x26] < 60 && ps[0x27] < 60}
+	d := &Data{Layout: layout, ContextKey: fmt.Sprintf("%x:%x:%x", root, save, base), SeenDex: []string{}, TMIds: []int{}, ItemIds: []int{}, ExtraTMIds: []int{}, Eggs: []Mon{}, PartyCount: count, Identity: hex.EncodeToString(ps[4:24]), Gender: gender, Standard: hx(ev, 0x4de), Flags: hx(0x220bca0+shift, 0x80), Regional: hx(0x220ba08+shift, 0x180), RegionalWork: hx(0x220b7c8+shift, 0x240), ExtendedWork: hx(0x220bd20+shift, 0x100), Dex: hx(0x2208f24+shift, 0x9a), Bag: map[int]int{}, Species: []int{}, Party: []Mon{}, Boxes: []Mon{}, BoxesRead: 24}
 	// Vanilla Gen V live Pokédex: magic 0xBEEFCAFE, 5 bitmaps with 0x54 stride.
 	// Standard species use id-1. Confirmed by A/B/C snapshots: Corboss appears
 	// here before save while the extended serialized mirror still lacks it.
@@ -282,8 +302,7 @@ func decode(r []byte) (*Data, error) {
 			d.VanillaDex = append(d.VanillaDex, hx(base+0x21408+i*0x54, 82))
 		}
 	}
-	d.MoneyValid = d.Money <= 9999999
-	d.UnovaMask = int(read(base+0x21104, 1)[0])
+	d.readCounters(r, base-dsBase)
 	for i := 0; i < 8; i++ {
 		j := 0x3f62 + i - 0x3400
 		if read(0x220ba08+shift+j/8, 1)[0]&(1<<uint(j%8)) != 0 {
@@ -376,23 +395,36 @@ func decode(r []byte) (*Data, error) {
 	if unlocked >= 8 && unlocked <= 40 && unlocked%8 == 0 {
 		d.BoxesUnlocked = unlocked
 	}
-	for box := 0; box < d.BoxesRead; box++ {
-		offset := 0x400 + box*0x1000
-		if box >= 24 {
-			offset = 0x25f00 + (box-24)*0x1000
+	if cached != nil && cached.BoxesRead == d.BoxesRead {
+		d.Boxes = cached.Boxes
+		d.InvalidBoxSlots = cached.InvalidBoxSlots
+		for _, m := range cached.Eggs {
+			if m.Box != 0 {
+				d.Eggs = append(d.Eggs, m)
+			}
 		}
-		b := read(base+offset, 4080)
-		for j := 0; j < 30; j++ {
-			rec := b[j*136 : (j+1)*136]
-			if m, ok := pokemon(rec, box+1, j+1); ok {
-				if m.Egg {
-					d.Eggs = append(d.Eggs, m)
-				} else {
-					d.Boxes = append(d.Boxes, m)
-					species[m.ID] = true
+		for _, m := range cached.Boxes {
+			species[m.ID] = true
+		}
+	} else {
+		for box := 0; box < d.BoxesRead; box++ {
+			offset := 0x400 + box*0x1000
+			if box >= 24 {
+				offset = 0x25f00 + (box-24)*0x1000
+			}
+			b := read(base+offset, 4080)
+			for j := 0; j < 30; j++ {
+				rec := b[j*136 : (j+1)*136]
+				if m, ok := pokemon(rec, box+1, j+1); ok {
+					if m.Egg {
+						d.Eggs = append(d.Eggs, m)
+					} else {
+						d.Boxes = append(d.Boxes, m)
+						species[m.ID] = true
+					}
+				} else if (u32(rec, 0) != 0 || u16(rec, 6) != 0) && !isEmptyPCMarker(rec) {
+					d.InvalidBoxSlots++
 				}
-			} else if (u32(rec, 0) != 0 || u16(rec, 6) != 0) && !isEmptyPCMarker(rec) {
-				d.InvalidBoxSlots++
 			}
 		}
 	}
@@ -400,8 +432,165 @@ func decode(r []byte) (*Data, error) {
 		d.Species = append(d.Species, id)
 	}
 	sort.Ints(d.Species)
-	if layout == layout1010 {
-		d.Battle = decodeBattle(r)
-	} // No unverified battle pointer for 1.1.0.
+	d.Battle = readBattle(r, layout)
+	return d, nil
+}
+
+// A changed pointer, layout signature or block directory invalidates the plan.
+// All offsets below are relative to the verified DS RAM mapping. No address
+// derived from a running game is followed before a full validated decode.
+type ramSpan struct {
+	off, n    int
+	guard, pc bool
+}
+type ramSampler struct {
+	battleFrom   int
+	base         int
+	ram, scratch []byte
+	spans        []ramSpan
+	last         *Data
+}
+type memoryReader interface{ readInto(uintptr, []byte) error }
+
+func (m *ramSampler) plan(d *Data) {
+	r := m.ram
+	m.spans = m.spans[:0]
+	add := func(off, n int, guard, pc bool) {
+		if off >= 0 && off <= size-n {
+			m.spans = append(m.spans, ramSpan{off, n, guard, pc})
+		}
+	}
+	guard := func(off, n int) { add(off, n, true, false) }
+	watch := func(off, n int) { add(off, n, false, false) }
+	root := int(u32(r, 0x1410f4)) - dsBase
+	save := int(u32(r, root+0x1c)) - dsBase
+	base := int(u32(r, save+0x190)) - dsBase - 0x18400
+	m.base = base
+	guard(0x1410f4, 4)
+	guard(root+0x1c, 4)
+	guard(save+0x190, 0x20)
+	guard(base-0xf8, 16*12)
+	shift, code := 0, 0
+	if d.Layout == layout110 {
+		shift, code = 0x714, 0x590
+		for _, v := range sigs110 {
+			guard(v.offset, len(v.hex)/2)
+		}
+		guard(base-0x128, 12)
+		watch(base+0x25800, 0x60)
+	} else {
+		for _, v := range sigs {
+			guard(v.offset, len(v.hex)/2)
+		}
+		for _, v := range layoutSigs {
+			guard(v.offset, len(v.hex)/2)
+		}
+	}
+	watch(0x203ddc+code, 14)
+	watch(0x203e08+code, 8)
+	watch(0x2081b8+shift, 0x40)
+	watch(0x208f24+shift, 5*0x9a)
+	watch(0x20b748+shift, 0x700)
+	watch(base+0x3dd, 1)
+	add(base+0x400, 24*0x1000, false, true)
+	if d.BoxesRead == 40 {
+		add(base+0x25f00, 15*0x1000+0xff0, false, true)
+	}
+	watch(base+0x18400, 0x9ec)
+	watch(base+0x18e00, 0x534)
+	watch(base+0x19404, 0x20)
+	watch(base+0x19424, 4)
+	watch(base+0x19500, 0xa8)
+	watch(base+0x1ff00, 0x4de)
+	watch(base+0x21100, 0xf0)
+	watch(base+0x21400, 0x1ac)
+	// Keep dynamic battle spans last. A source PK5 may be inside the
+	// regular party range, which must invalidate the full party first.
+	m.battleFrom = len(m.spans)
+	planBattle(r, d.Layout, guard, watch)
+}
+
+func (m *ramSampler) sample(p memoryReader, addr uintptr) (*Data, error) {
+	if m.ram == nil {
+		m.ram = make([]byte, size)
+		m.scratch = make([]byte, 24*0x1000)
+	}
+	cached := m.last
+	full := cached == nil
+	changed := false
+	lightOnly := true
+	countersChanged, battleChanged := false, false
+	if !full {
+		for i, span := range m.spans {
+			buf := m.scratch[:span.n]
+			if err := p.readInto(addr+uintptr(span.off), buf); err != nil {
+				m.last = nil
+				return nil, err
+			}
+			old := m.ram[span.off : span.off+span.n]
+			if bytes.Equal(buf, old) {
+				continue
+			}
+			if span.guard {
+				// Ignore unrelated overlays changing at the same address.
+				skip := false
+				for _, sig := range battleCode {
+					if span.off == sig.off && !bytes.Equal(old, sig.code) && !bytes.Equal(buf, sig.code) {
+						skip = true
+						break
+					}
+				}
+				if skip {
+					continue
+				}
+				full = true
+				break
+			}
+			if span.pc {
+				cached = nil
+			}
+			if i >= m.battleFrom {
+				battleChanged = true
+			} else {
+				switch span.off - m.base {
+				case 0x19424, 0x19500, 0x21100:
+					countersChanged = true
+				default:
+					lightOnly = false
+				}
+			}
+			copy(old, buf)
+			changed = true
+		}
+		if !full && !changed {
+			return m.last, nil
+		}
+		if !full && lightOnly && cached != nil {
+			d := *cached
+			if countersChanged {
+				d.readCounters(m.ram, m.base)
+			}
+			if battleChanged {
+				d.Battle = readBattle(m.ram, d.Layout)
+			}
+			m.last = &d
+			return m.last, nil
+		}
+	}
+	m.last = nil
+	if full {
+		if err := p.readInto(addr, m.ram); err != nil {
+			return nil, err
+		}
+		cached = nil
+	}
+	d, err := decodeWithPC(m.ram, cached)
+	if err != nil {
+		return nil, err
+	}
+	if full {
+		m.plan(d)
+	}
+	m.last = d
 	return d, nil
 }

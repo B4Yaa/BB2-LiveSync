@@ -20,3 +20,5 @@ func (p *Process) Read(a uintptr, n int) ([]byte, error) {
 	return nil, errors.New("Windows uniquement")
 }
 func (p *Process) Regions() ([]Region, error) { return nil, errors.New("Windows uniquement") }
+
+func (p *Process) readInto(a uintptr, b []byte) error { return errors.New("Windows uniquement") }
