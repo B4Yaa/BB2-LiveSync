@@ -8,6 +8,23 @@ SHA-256 of BB2-LiveSync.exe: `9859f3c201cf6687d83b7d39cf76429d62b0aaf5c6bfde30e0
 
 Built on Windows with Go 1.27.5. This executable is unsigned. No VirusTotal results have been verified for these files. Keep antivirus protection enabled. Auto Sync remains available without the executable.
 
+## RC2 preview for BB2 v1.1.0 — Windows x64
+
+The RC2 test package differs from the public download above. Its unsigned executable was cross-compiled on Linux with Go 1.27.5. We verified that the executable inside the ZIP matches the separately scanned file byte for byte.
+
+VirusTotal results observed on 2026-12-28
+
+| File | Detections | Vendors and labels |
+| --- | --- | --- |
+| [BB2-LiveSync-Windows.zip](https://www.virustotal.com/gui/file/de705ef84ed39f98cf109fab6f5c50327cf679c68d92f729e6e2999a40a72783/detection) | 1/68 | Bkav Pro `W32.Malware.8CA88EDF` |
+| [BB2-LiveSync.exe](https://www.virustotal.com/gui/file/69d8a051fcd4e0e93c222892f89bdeaea9041970916600f3d29abf5cc0fdb3e2/detection) | 2/70 | Bkav Pro `W32.Malware.8CA88EDF` and Symantec `ML.Attribute.HighConfidence` |
+
+SHA-256 of BB2-LiveSync-Windows.zip: `de705ef84ed39f98cf109fab6f5c50327cf679c68d92f729e6e2999a40a72783`
+
+SHA-256 of BB2-LiveSync.exe: `69d8a051fcd4e0e93c222892f89bdeaea9041970916600f3d29abf5cc0fdb3e2`
+
+The maintainer suspects false positives. This has not been independently confirmed. Results may change over time.
+
 ## Previous release — SoulDew support and Black Tower / White Treehollow tracking — Windows x64
 
 SHA-256 of BB2-LiveSync-Windows.zip: `54b192967500e716094cc7357c4526dd67c67015f84307f2a759a95229ebb0af`
