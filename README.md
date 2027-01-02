@@ -4,6 +4,9 @@ A read-only Windows companion for the Pokémon Boundless Black 2 documentation. 
 
 **Documentation:** https://b4yaa.github.io/boundless-black-2/docs/profile/
 
+## BB2 v1.1.1
+Update both the documentation and the Windows app. The English v1.1.1 profile was checked against the mapped ARM9 autoload and battle overlay 167, with synthetic progression data. The emulator, translated ROMs and real v1.1.1 saves still need in-game testing. If detection fails, use the file-based Auto-Sync option.
+
 ## Download and use
 
 Download the Windows x64 ZIP from the documentation, extract it, start your emulator and launch `BB2-LiveSync.exe`. In the documentation's Profile, select **Get code** and approve the Windows confirmation. No manual code, Lua installation or Python installation is required. To stop the companion, use Quit in the notification-area icon menu or run `Stop-LiveSync.bat`.
@@ -13,21 +16,21 @@ For local documentation development at `http://127.0.0.1:8000`, use `Start-Previ
 ## Features and limitations
 
 - The guide requests updates as soon as the game state changes. Unchanged PC records are reused. Older clients can still request full snapshots.
-- Experimental battle tracking for the calculator includes both teams, active Pokémon, HP, PP, stats, stat stages and major status conditions in supported battles. The v1.1.0 reader also reports Taunt, Yawn, Heal Block and Leech Seed. Move predictions and inferred field effects are estimates.
+- Experimental battle tracking for the calculator includes both teams, active Pokémon, HP, PP, stats, stat stages and major status conditions in supported battles. The v1.1.0 and v1.1.1 reader also reports Taunt, Yawn, Heal Block and Leech Seed. Move predictions and inferred field effects are estimates.
 - To update, quit the previous companion in the notification area, download the latest Windows ZIP from the Profile, extract it and start the new executable.
 
 - Automatic detection of SoulDew (retrohost.exe with melondsds_libretro.dll), melonDS and DeSmuME. SoulDew tested in-game with French BB2 v1.1.0 on Windows. Windows tests passed with private fixtures skipped. melonDS tested with and without JIT.
-- BB2 v1.1.0 facility tracking includes separate Black Tower and White Treehollow records, the challenge floor and temporary trainer slots. A new challenge replaces the previous slots. Only boss clears count toward overall trainer progress.
+- BB2 v1.1.0 and v1.1.1 facility tracking includes separate Black Tower and White Treehollow records, the challenge floor and temporary trainer slots. A new challenge replaces the previous slots. Only boss clears count toward overall trainer progress.
 - Live Pokédex, trainer, item, party, PC storage (up to 40 boxes), badge and story progression data.
 - Real-time Living Dex progress from the current party and PC storage, validated on BB2 v1.1.0 with DeSmuME-Speed.
 - Read-only process memory access; no game memory writes or native autosave.
 - Local HTTP service bound to `127.0.0.1:8765`; documentation pairing requires explicit Windows consent. The pairing token is kept in memory.
-- Supports BB2 v1.0.10 and v1.1.0 through separate automatically detected memory layouts (24 and 99 additional TMs respectively). French v1.1.0 connection tested by the maintainer in melonDS on Windows; both layouts tested on recorded RAM snapshots. Other ROM language layouts and v1.1.0 DeSmuME runtime compatibility have not been independently validated. Playtime can lag behind gameplay, and save-state rollback detection is heuristic.
+- Separate profiles cover v1.0.10 (24 extra TMs), v1.1.0 and v1.1.1 (99 each). French v1.1.0 connection tested by the maintainer in melonDS on Windows; both layouts tested on recorded RAM snapshots. Other ROM language layouts and v1.1.0 DeSmuME runtime compatibility have not been independently validated. Playtime can lag behind gameplay, and save-state rollback detection is heuristic.
 - Windows x64 binary is unsigned. See [SECURITY.md](SECURITY.md) for hashes and release notes.
 
 ## Build from source
 
-The validated binary was built using **Go 1.27.5**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
+The published binary was built using **Go 1.27.5**. The project uses only the Go standard library; browser assets are embedded. From the repository root in PowerShell:
 
 ```powershell
 $env:CGO_ENABLED = '0'
@@ -38,13 +41,13 @@ go build -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui' -o BB2-LiveSyn
 Get-FileHash -Algorithm SHA256 .\BB2-LiveSync.exe
 ```
 
-Expected SHA-256 for the validated release:
+Expected SHA-256 for this release:
 
 ```
-9859f3c201cf6687d83b7d39cf76429d62b0aaf5c6bfde30e0fdd997851b1eed
+6938a18502473cbdc43864154a8cef5ded5e1747f55396755d773a445083e3a6
 ```
 
-The current executable was built and tested on Windows with Go 1.27.5 using the settings above. Independent byte-for-byte reproduction of this build has not yet been verified. Different Go versions or build settings may produce different hashes.
+The current executable was cross-compiled for Windows from Linux using Go 1.27.5. Windows runtime validation is pending. Independent byte-for-byte reproduction of this build has not yet been verified. Different Go versions or build settings may produce different hashes.
 
 ## Tests
 

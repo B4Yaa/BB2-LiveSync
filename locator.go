@@ -27,7 +27,8 @@ func locate(p Reader) (uintptr, error) {
 	}
 	oldSig, _ := hex.DecodeString(sigs[0].hex)
 	newSig, _ := hex.DecodeString(sigs110[0].hex)
-	signatures := [][]byte{oldSig, newSig}
+	sig111, _ := hex.DecodeString(sigs111[0].hex)
+	signatures := [][]byte{oldSig, newSig, sig111}
 	for tier := 0; tier < 3; tier++ {
 		var found []uintptr
 		recognized := false
@@ -89,5 +90,5 @@ func locate(p Reader) (uintptr, error) {
 			return 0, errors.New("ROM reconnue mais partie non initialisee")
 		}
 	}
-	return 0, errors.New("RAM BB2 introuvable : charger une partie BB2 1.0.10 ou 1.1.0 compatible")
+	return 0, errors.New("RAM BB2 introuvable : charger une partie BB2 1.0.10, 1.1.0 ou 1.1.1 compatible")
 }

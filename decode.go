@@ -69,19 +69,59 @@ var sigs110 = []struct {
 	{0x204c50, "c4882002cad0ffff38962002817d2002ced0ffffd0d0ffff0a6720029cc2200228c32002867d2002cc8820028b7d20021cc12002"},
 }
 
-func nativeLayout(r []byte) string {
-	if layoutSignature(r) {
-		return layout1010
+// EN 1.1.1 ARM9 autoload. Code moved +0x2a8 from 1.1.0, data +0x2c0.
+const layout111 = "bb2-111-layout-v1"
+
+type nativeSig = struct {
+	offset int
+	hex    string
+}
+
+var sigs111 = []nativeSig{
+	{0x1924c, "004b184755452002"},
+	{0x3b9bc, "004b1847c5472002"},
+	{0x17394, "6b21890040587047"},
+	{0x203ed8, "5cc520028c8b2002dcc320029cc120021cc12002f89720021ac02002f7b5564c"},
+	{0x20474c, "064a5368181e07d093681269044813435a4253415b4218407047c046d09720028c8b2002"},
+	{0x204ef8, "848b2002cad0fffff898200241802002ced0ffffd0d0ffffca6920025cc52002e8c52002468020028c8b20024b802002dcc32002"},
+}
+
+func expanded(layout string) bool { return layout == layout110 || layout == layout111 }
+
+func extensionLayout(layout string) (int, int, string, []nativeSig) {
+	switch layout {
+	case layout111:
+		return 0x9d4, 0x838, "80afffff1cc12002", sigs111
+	case layout110:
+		return 0x714, 0x590, "80afffff5cbe2002", sigs110
+	default:
+		return 0, 0, "80afffff48b72002", nil
 	}
+}
+
+func matchesNative(r []byte, signatures []nativeSig) bool {
+	for _, s := range signatures {
+		if hex.EncodeToString(r[s.offset:s.offset+len(s.hex)/2]) != s.hex {
+			return false
+		}
+	}
+	return true
+}
+
+func nativeLayout(r []byte) string {
 	if len(r) != size {
 		return ""
 	}
-	for _, s := range sigs110 {
-		if hex.EncodeToString(r[s.offset:s.offset+len(s.hex)/2]) != s.hex {
-			return ""
-		}
+	if layoutSignature(r) {
+		return layout1010
 	}
-	return layout110
+	if matchesNative(r, sigs110) {
+		return layout110
+	}
+	if matchesNative(r, sigs111) {
+		return layout111
+	}
+	return ""
 }
 
 var orders = func() [][4]int {
@@ -254,13 +294,12 @@ func decode(r []byte) (*Data, error) { return decodeWithPC(r, nil) }
 func decodeWithPC(r []byte, cached *Data) (*Data, error) {
 	layout := nativeLayout(r)
 	if layout == "" {
-		return nil, errors.New("Disposition RAM BB2 non reconnue (profils 1.0.10 / 1.1.0)")
+		return nil, errors.New("Disposition RAM BB2 non reconnue (profils 1.0.10 / 1.1.0 / 1.1.1)")
 	}
-	shift, codeShift, tmCount := 0, 0, 24
-	highSignature := "80afffff48b72002"
-	if layout == layout110 {
-		shift, codeShift, tmCount = 0x714, 0x590, 99
-		highSignature = "80afffff5cbe2002"
+	shift, codeShift, highSignature, _ := extensionLayout(layout)
+	tmCount := 24
+	if expanded(layout) {
+		tmCount = 99
 	}
 	valid := func(a, n int) bool { return a >= dsBase && a <= dsBase+size-n }
 	read := func(a, n int) []byte { return r[a-dsBase : a-dsBase+n] }
@@ -317,7 +356,7 @@ func decodeWithPC(r []byte, cached *Data) (*Data, error) {
 	}
 	// Only expose challenge masks, floor and the two records. Verify the
 	// block 69 directory entry, four entries before PC block 73.
-	if layout == layout110 && valid(base-0x128, 12) && valid(base+0x25800, 0x60) {
+	if expanded(layout) && valid(base-0x128, 12) && valid(base+0x25800, 0x60) {
 		entry := read(base-0x128, 12)
 		if u32(entry, 0) == 69 && u32(entry, 4) == 0x60 && u32(entry, 8) == 0x25800 {
 			d.Tower = hx(base+0x25804, 20) + hx(base+0x2581d, 1) + hx(base+0x2581f, 2)
@@ -470,10 +509,9 @@ func (m *ramSampler) plan(d *Data) {
 	guard(root+0x1c, 4)
 	guard(save+0x190, 0x20)
 	guard(base-0xf8, 16*12)
-	shift, code := 0, 0
-	if d.Layout == layout110 {
-		shift, code = 0x714, 0x590
-		for _, v := range sigs110 {
+	shift, code, _, checks := extensionLayout(d.Layout)
+	if expanded(d.Layout) {
+		for _, v := range checks {
 			guard(v.offset, len(v.hex)/2)
 		}
 		guard(base-0x128, 12)

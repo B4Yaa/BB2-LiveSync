@@ -261,7 +261,7 @@ func readBattle(r []byte, layout string) *BattleState {
 			}
 			// Overlay 167 checks the low three bits, not the duration/owner.
 			hasCondition := func(id int) bool { return u32(r, a+0x1c+4*id)&7 != 0 }
-			if layout == layout110 {
+			if expanded(layout) {
 				m.Conditions = &BattleConditions{Taunt: hasCondition(11), Yawn: hasCondition(14), HealBlock: hasCondition(15), LeechSeed: hasCondition(18)}
 			}
 			status := 0

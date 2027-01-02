@@ -1,6 +1,14 @@
 # Security and release integrity
 
-## Faster Live Sync and experimental battle tracking — Windows x64
+## BB2 1.1.1 • Windows x64
+
+SHA-256 of BB2-LiveSync-Windows.zip: `0799e8c443aa6bf75b6060a9a54c6e7be773df174204ff1a761a910e1f199036`
+
+SHA-256 of BB2-LiveSync.exe: `6938a18502473cbdc43864154a8cef5ded5e1747f55396755d773a445083e3a6`
+
+Unsigned Windows build cross-compiled with Go 1.27.5 on Linux. The packaged executable was checked byte for byte. Go tests passed with synthetic data and a mapped English ARM9 and battle overlay. No Windows play session or antivirus scan has been verified for this build. Keep antivirus protection enabled. File-based Auto-Sync remains available.
+
+## Previous release • Faster Live Sync and experimental battle tracking — Windows x64
 
 SHA-256 of BB2-LiveSync-Windows.zip: `793a132ca743c008cd10c307a11f99e51de72dd2c580e5b5b917482bdc2f435e`
 
@@ -10,7 +18,7 @@ Built on Windows with Go 1.27.5. This executable is unsigned. No VirusTotal resu
 
 ## RC2 preview for BB2 v1.1.0 — Windows x64
 
-The RC2 test package differs from the public download above. Its unsigned executable was cross-compiled on Linux with Go 1.27.5. We verified that the executable inside the ZIP matches the separately scanned file byte for byte.
+The RC2 test package differs from the earlier v1.1.0 download. Its unsigned executable was cross-compiled on Linux with Go 1.27.5. We verified that the executable inside the ZIP matches the separately scanned file byte for byte.
 
 VirusTotal results observed on 2026-12-28
 

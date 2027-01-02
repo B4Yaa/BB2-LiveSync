@@ -179,7 +179,7 @@ func resetReason(a, b *Data) string {
 		}
 	}
 	tmCount := 24
-	if a.Layout == layout110 {
+	if expanded(a.Layout) {
 		tmCount = 99
 	}
 	if lostBits(a.ExtraTM, b.ExtraTM, 0, tmCount) {
@@ -449,7 +449,7 @@ func main() {
 		}
 	}
 	logger := log.New(out, "", log.LstdFlags)
-	logger.Print("BB2 Live Sync v1.1.0 / v1.0.10 - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
+	logger.Print("BB2 Live Sync v1.1.1 / v1.1.0 / v1.0.10 - lecture seule - ", runtime.GOOS, "/", runtime.GOARCH)
 	l, e := net.Listen("tcp4", host)
 	if e != nil {
 		logger.Print("Port 8765 indisponible : fermer le serveur precedent. ", e)
